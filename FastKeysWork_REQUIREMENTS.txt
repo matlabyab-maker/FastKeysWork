@@ -1,37 +1,43 @@
 FastKeysWork - Change and Requirements Ledger
 
 IMPLEMENTED IN SOURCE
-- Removed the former top suggestion/title row containing the oversized FastKeysWork/Persian controls.
-- Added a Persian/English language toggle to the bottom keyboard row.
-- Added working keyboard page switches for letters, numbers, symbols, Arabic marks, and emoji.
-- Number, symbol, Arabic-mark, and emoji keys insert their displayed characters through InputConnection.commitText.
-- Added/retained the bottom-row controls for language, numbers, symbols, emoji, Arabic marks, space, backspace, and Enter.
-- Arrow keys now send both ACTION_DOWN and ACTION_UP events; long-press repeat is stopped on touch release/cancel.
-- Copy, Paste, Select All use editor context-menu actions with Ctrl-key fallback; Undo/Redo use Ctrl+Z/Ctrl+Y.
-- Setup opens the app's settings activity.
-- Key height increased from 42dp to 50.4dp (20%) at 100% keyboard scale.
-- Existing independent text-size and keyboard-scale settings remain locally persisted.
+- Corrected Kotlin key callback parameter order so trailing-lambda actions run on a normal tap, not only on long press.
+- Added the missing Persian letters گ، ک، و، پ، ژ and ج، چ.
+- Removed ئ from the main Persian alphabet row; it is now a long-press variant of ی.
+- Added long-press variant popups for common Persian letter forms and accented English letters.
+- Added a persistent number row that remains visible in all keyboard pages.
+- Moved Backspace to the right end of the third alphabet row, immediately after ? / ؟, and enlarged it.
+- Removed Backspace from the bottom row to avoid duplication.
+- Kept language, Space, and Enter on normal tap actions.
+- Added a compact suggestion area above the keyboard, with two half-key-height rows.
+- Added persistent, duplicate-free suggestion storage. Tap + to add a word/phrase; tap a suggestion to type it; long-press a suggestion to remove it.
+- Reduced key spacing/margins by approximately half.
+- Preserved the existing separate keyboard scale and text size settings and Setup control.
 
-NOT IMPLEMENTED / NOT CLAIMED
-- No APK is included in this source ZIP.
-- No new automatic word prediction/dictionary has been added.
-- No guarantee of identical Copy/Paste/Undo/Redo behavior in every target app; some editors restrict these actions.
+NOT IMPLEMENTED / WAITING FOR USER CONTENT
+- The user referred to a list of suggested words/phrases to store, but no actual list was present in the message. The suggestion storage and add UI are implemented; populate it when the user sends the exact list. Text is deduplicated without splitting sentences or punctuation.
 
 PARTIAL / NEEDS DEVICE TESTING
-- Verify Copy/Paste/Select All and Undo/Redo across different text fields and apps.
-- Verify arrow navigation and long-press repeat on the target Android device.
-- Verify visual fit at very small keyboard-scale settings (10%-30%).
-- Verify all symbol glyphs and emoji render correctly with the device's fonts.
-- Run Gradle :app:assembleDebug and install/test on a real Android device; build was not run in this environment because Gradle/Android build tooling was unavailable.
+- Test long-press variant popups on the actual Android device; some device/IME interaction behavior can vary.
+- Test suggestion strip layout with long sentences and many stored items.
+- Test Copy/Paste/Undo/Redo and Enter in multiple editor apps.
+- Run Gradle :app:assembleDebug and install/test on a real Android device; build was not run in this environment.
 
 FILES CHANGED
 - app/src/main/java/com/fastkeyswork/FastKeysImeService.kt
-  Reworked keyboard layout, bottom language control, functional mode pages, editing actions, arrow key events, and 20% key-height increase.
-- README_FA.md
-  Updated feature and testing notes.
+  Corrected tap callbacks, added complete Persian rows and variants, fixed number-row visibility, moved/enlarged Backspace, and added persistent suggestions.
 - FastKeysWork_REQUIREMENTS.txt
-  Added this implementation/verification ledger.
+  Updated the implementation and testing ledger.
 
 STRUCTURE
-- No source folders, package names, Gradle files, manifest entries, or workflow files were moved or removed.
-- No project wrapper directory was added inside the project root.
+- Existing package, project root, source folders, Gradle files, manifest, and GitHub Actions workflow are preserved.
+- No extra wrapper directory was added.
+
+
+ADDITIONAL SUGGESTION MEMORY UPDATE
+- Preloaded the 134 user-provided Persian/English words and complete phrases as default keyboard suggestions.
+- Duplicate entries are removed while retaining the exact spelling, spacing, punctuation, emoji, and phrase boundaries supplied by the user.
+- Suggestions are saved locally in the app's SharedPreferences as a JSON array.
+- All stored suggestions are available in the two-row suggestion strip using horizontal scrolling; each chip can wrap to two lines.
+- Tap a suggestion to type the complete item. Long-press it to remove it. Use + to add another item.
+- The initial list is installed only when no suggestion list exists, so a user's already-saved list is not overwritten on later app launches.

@@ -9,9 +9,14 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.InputConnection
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.HorizontalScrollView
+import android.widget.PopupWindow
+import android.widget.TextView
+import android.widget.Toast
 
 class FastKeysImeService : InputMethodService() {
     private var english = false
@@ -20,9 +25,10 @@ class FastKeysImeService : InputMethodService() {
     private val cream = Color.rgb(255, 244, 185)
     private val brown = Color.rgb(183, 132, 79)
     private val blue = Color.rgb(157, 215, 255)
-    private val red = Color.rgb(255, 160, 170)
+    private val red = Color.rgb(255, 145, 155)
     private val handler = Handler(Looper.getMainLooper())
     private var repeatTask: Runnable? = null
+    private var suggestionsPopup: PopupWindow? = null
 
     companion object {
         private const val PAGE_LETTERS = 0
@@ -33,7 +39,7 @@ class FastKeysImeService : InputMethodService() {
     }
 
     private fun prefs() = getSharedPreferences("keyboard_settings", MODE_PRIVATE)
-    private fun dp(value: Float): Int = (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Float): Int = (value * resources.displayMetrics.density).toInt().coerceAtLeast(1)
 
     override fun onCreateInputView(): View = buildKeyboard()
 
@@ -42,16 +48,20 @@ class FastKeysImeService : InputMethodService() {
         val textSize = prefs().getInt("textSize", 18).toFloat()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(3f), dp(3f), dp(3f), dp(3f))
+            setPadding(dp(2f), dp(1f), dp(2f), dp(1f))
             setBackgroundColor(Color.rgb(238, 239, 245))
         }
         fun row(): LinearLayout = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        fun key(parent: LinearLayout, label: String, weight: Float = 1f, bg: Int = cream,
-                size: Float = textSize, action: (() -> Unit)? = null,
-                longAction: (() -> Unit)? = null) {
+
+        // action is deliberately the LAST parameter: Kotlin trailing lambdas now run on a normal tap.
+        fun key(
+            parent: LinearLayout, label: String, weight: Float = 1f, bg: Int = cream,
+            size: Float = textSize, longAction: (() -> Unit)? = null,
+            variants: List<String> = emptyList(), action: (() -> Unit)? = null
+        ): Button {
             val b = Button(this).apply {
                 text = label
                 setTextColor(if (bg == brown) Color.YELLOW else navy)
@@ -59,124 +69,409 @@ class FastKeysImeService : InputMethodService() {
                     (size * scale.coerceAtLeast(.45f)).coerceIn(8f, 30f))
                 typeface = Typeface.DEFAULT_BOLD
                 isAllCaps = false
-                minHeight = 0
-                minimumHeight = 0
-                minWidth = 0
-                minimumWidth = 0
+                minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0
                 setPadding(dp(1f), 0, dp(1f), 0)
                 background = GradientDrawable().apply {
-                    setColor(bg)
-                    cornerRadius = dp(9f).toFloat()
+                    setColor(bg); cornerRadius = dp(8f).toFloat()
                     setStroke(dp(1f), Color.rgb(214, 196, 139))
                 }
                 setOnClickListener {
                     performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                     action?.invoke()
                 }
-                if (longAction != null) {
-                    setOnLongClickListener { longAction(); true }
+                if (longAction != null || variants.isNotEmpty()) {
+                    setOnLongClickListener {
+                        if (variants.isNotEmpty()) showVariants(this, variants)
+                        else longAction?.invoke()
+                        true
+                    }
+                }
+                if (label == "←" || label == "↑" || label == "↓" || label == "→") {
                     setOnTouchListener { _, event ->
-                        if (event.action == MotionEvent.ACTION_UP || event.action == MotionEvent.ACTION_CANCEL) {
-                            stopRepeat()
-                        }
+                        if (event.action == MotionEvent.ACTION_UP || event.action == MotionEvent.ACTION_CANCEL) stopRepeat()
                         false
                     }
                 }
             }
-            // 50.4dp is 20% taller than the previous 42dp key height.
             val height = dp(50.4f * scale).coerceAtLeast(dp(22f))
             parent.addView(b, LinearLayout.LayoutParams(0, height, weight).apply {
-                setMargins(dp(2f), dp(2f), dp(2f), dp(2f))
+                setMargins(dp(1f), dp(1f), dp(1f), dp(1f))
             })
+            return b
         }
-        fun addRow(items: List<Triple<String, Float, () -> Unit>>) {
+        fun addRow(items: List<Pair<String, () -> Unit>>) {
             val r = row()
-            items.forEach { (label, weight, action) -> key(r, label, weight, action = action) }
+            items.forEach { (label, act) -> key(r, label, action = act) }
             root.addView(r)
         }
 
-        // Utility row: the former oversized title/language row has been removed.
+        // Compact, persistent suggestion area: two half-key-height lines.
+        val suggestionItems = readSuggestionItems()
+        val suggestionBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(224, 230, 240))
+        }
+        val suggestionRows = listOf(row(), row())
+        suggestionRows.forEachIndexed { rowIndex, contentRow ->
+            val scroll = HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(contentRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            }
+            suggestionBox.addView(scroll, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(25.2f * scale).coerceAtLeast(dp(14f))))
+        }
+        val maxChipWidth = (resources.displayMetrics.widthPixels / 2).coerceAtLeast(dp(90f))
+        suggestionItems.forEachIndexed { index, item ->
+            val chip = TextView(this).apply {
+                text = item
+                gravity = Gravity.CENTER
+                maxLines = 2
+                setTextColor(navy)
+                textSize = (10f * scale.coerceAtLeast(.7f)).coerceIn(8f, 12f)
+                setPadding(dp(5f), 0, dp(5f), 0)
+                maxWidth = maxChipWidth
+                background = GradientDrawable().apply {
+                    setColor(Color.WHITE); cornerRadius = dp(5f).toFloat()
+                    setStroke(dp(1f), Color.LTGRAY)
+                }
+                setOnClickListener { commit(item) }
+                setOnLongClickListener {
+                    val updated = readSuggestionItems().toMutableList()
+                    updated.remove(item); saveSuggestionItems(updated)
+                    refreshKeyboard(); true
+                }
+            }
+            suggestionRows[index % 2].addView(chip, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
+                setMargins(dp(1f), dp(1f), dp(1f), dp(1f))
+            })
+        }
+        val addSuggestion = TextView(this).apply {
+            text = "+"; gravity = Gravity.CENTER; textSize = 18f; setTextColor(navy)
+            setOnClickListener { addSuggestionDialog() }
+        }
+        suggestionRows[1].addView(addSuggestion, LinearLayout.LayoutParams(dp(34f), ViewGroup.LayoutParams.MATCH_PARENT))
+        root.addView(suggestionBox)
+
+        // The number row is always visible, including on symbols and emoji pages.
+        val numberRow = row()
+        "1234567890".forEach { c -> key(numberRow, c.toString(), bg = brown, size = 17f) { commit(c.toString()) } }
+        root.addView(numberRow)
+
         val tools = row()
         listOf("←", "↑", "↓", "→").forEach { arrow ->
-            key(tools, arrow, .62f, size = 17f,
-                action = { moveCursor(arrow) }, longAction = { repeatArrow(arrow) })
+            key(tools, arrow, .58f, size = 16f,
+                longAction = { repeatArrow(arrow) }, action = { moveCursor(arrow) })
         }
-        key(tools, "Undo", .82f, size = 11f) { sendShortcut(android.view.KeyEvent.KEYCODE_Z) }
-        key(tools, "Redo", .82f, size = 11f) { sendShortcut(android.view.KeyEvent.KEYCODE_Y) }
-        key(tools, "Copy", .82f, size = 11f) { editAction(android.R.id.copy, android.view.KeyEvent.KEYCODE_C) }
-        key(tools, "Paste", .82f, size = 11f) { editAction(android.R.id.paste, android.view.KeyEvent.KEYCODE_V) }
-        key(tools, "All", .72f, size = 11f) { editAction(android.R.id.selectAll, android.view.KeyEvent.KEYCODE_A) }
-        key(tools, "Setup", .9f, size = 11f) {
-            val intent = android.content.Intent(this, MainActivity::class.java)
-                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-            startActivity(intent)
+        key(tools, "Undo", .76f, size = 10f) { sendShortcut(android.view.KeyEvent.KEYCODE_Z) }
+        key(tools, "Redo", .76f, size = 10f) { sendShortcut(android.view.KeyEvent.KEYCODE_Y) }
+        key(tools, "Copy", .76f, size = 10f) { editAction(android.R.id.copy, android.view.KeyEvent.KEYCODE_C) }
+        key(tools, "Paste", .76f, size = 10f) { editAction(android.R.id.paste, android.view.KeyEvent.KEYCODE_V) }
+        key(tools, "All", .66f, size = 10f) { editAction(android.R.id.selectAll, android.view.KeyEvent.KEYCODE_A) }
+        key(tools, "Setup", .82f, size = 10f) {
+            startActivity(android.content.Intent(this, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         root.addView(tools)
 
         when (page) {
             PAGE_LETTERS -> {
                 val rows = if (english) listOf(
-                    "Q W E R T Y U I O P", "A S D F G H J K L", "Z X C V B N M"
+                    listOf("Q","W","E","R","T","Y","U","I","O","P"),
+                    listOf("A","S","D","F","G","H","J","K","L"),
+                    listOf("Z","X","C","V","B","N","M")
                 ) else listOf(
-                    "ض ص ث ق ف غ ع ه خ ح", "ش س ی ب ل ا ت ن م", "ظ ط ز ر ذ د ئ"
+                    listOf("ض","ص","ث","ق","ف","غ","ع","ه","خ","ح","ج","چ"),
+                    listOf("ش","س","ی","ب","ل","ا","ت","ن","م","ک","گ"),
+                    listOf("ظ","ط","ز","ر","ذ","د","و","پ","ژ")
                 )
-                rows.forEachIndexed { index, line ->
+                rows.forEachIndexed { index, chars ->
                     val r = row()
-                    line.split(" ").forEach { ch -> key(r, ch, action = { commit(ch) }) }
-                    if (index == 2) key(r, if (english) "?" else "؟", .7f) { commit(if (english) "?" else "؟") }
+                    chars.forEach { ch ->
+                        val variants = variantsFor(ch, english)
+                        key(r, ch, action = { commit(ch) }, variants = variants)
+                    }
+                    if (index == 2) {
+                        key(r, if (english) "?" else "؟", .72f) { commit(if (english) "?" else "؟") }
+                        key(r, "⌫", 1.15f, red, 18f,
+                            longAction = { deleteWord() }, action = { deleteOne() })
+                    }
                     root.addView(r)
                 }
             }
             PAGE_NUMBERS -> {
-                addRow(listOf("1","2","3","4","5","6","7","8","9","0").map { Triple(it, 1f) { commit(it) } })
-                addRow(listOf("@","#","$","%","&","-","+","(",")","/").map { Triple(it, 1f) { commit(it) } })
-                addRow(listOf("*","\"", "'", ":", ";", "!", "?", "=", "_", "\\").map { Triple(it, 1f) { commit(it) } })
+                addRow(listOf("@","#","$","%","&","-","+","(",")","/").map { symbol -> symbol to { commit(symbol) } })
+                addRow(listOf("*","\"", "'", ":", ";", "!", "?", "=", "_", "\\").map { symbol -> symbol to { commit(symbol) } })
             }
             PAGE_SYMBOLS -> {
-                val symbolRows = listOf(
-                    "~ ` | • √ π ÷ × ¶ Δ", "£ ¢ € ¥ ^ ° = { } \\",
-                    "© ® ™ ✓ [ ] < > ؟ !"
-                )
-                symbolRows.forEach { line ->
-                    val r = row()
-                    line.split(" ").forEach { ch -> key(r, ch, action = { commit(ch) }) }
-                    root.addView(r)
+                listOf("~ ` | • √ π ÷ × ¶ Δ", "£ ¢ € ¥ ^ ° = { } \\", "© ® ™ ✓ [ ] < > ؟ !").forEach { line ->
+                    val r = row(); line.split(" ").forEach { ch -> key(r, ch, action = { commit(ch) }) }; root.addView(r)
                 }
             }
             PAGE_EMOJI -> {
                 val emojis = "😀 😃 😄 😁 😂 🥰 😍 😘 😊 😉 🙂 🙃 😎 🤔 😴 😭 😡 👍 👎 👏 🙏 💪 ❤️ 🧡 💛 💚 💙 💜 🤍 🖤 💔 💯 🔥 ⭐ 🌙 ☀️ 🌈 ☔ ⚽ 🏀 🎾 🎮 🎵 🎉 🎁 🚗 ✈️ 🚀 🏠 🐱 🐶 🐼 🦁 🐸 🐦 🐟 🌹 🌷 🌳 🍎 🍊 🍕 🍔 🍰 ☕ 🥛".split(" ")
                 emojis.chunked(8).forEach { chunk ->
-                    val r = row()
-                    chunk.forEach { emoji -> key(r, emoji, size = 20f) { commit(emoji) } }
-                    repeat(8 - chunk.size) { key(r, "", action = {}) }
-                    root.addView(r)
+                    val r = row(); chunk.forEach { emoji -> key(r, emoji, size = 18f) { commit(emoji) } }
+                    repeat(8 - chunk.size) { key(r, "", action = {}) }; root.addView(r)
                 }
             }
             PAGE_ARABIC -> {
                 val marks = "َ ِ ُ ّ ْ ً ٍ ٌ أ إ آ ؤ ئ ة"
                 marks.split(" ").chunked(7).forEach { chunk ->
-                    val r = row()
-                    chunk.forEach { mark -> key(r, mark, size = 17f) { commit(mark) } }
-                    root.addView(r)
+                    val r = row(); chunk.forEach { mark -> key(r, mark, size = 16f) { commit(mark) } }; root.addView(r)
                 }
             }
         }
 
         val bottom = row()
-        key(bottom, if (english) "EN" else "فا", .72f, blue, 13f) {
-            english = !english
-            page = PAGE_LETTERS
-            refreshKeyboard()
+        key(bottom, if (english) "EN" else "فا", .72f, blue, 12f) {
+            english = !english; page = PAGE_LETTERS; refreshKeyboard()
         }
-        key(bottom, "۱۲۳", .72f, brown, 13f) { page = if (page == PAGE_NUMBERS) PAGE_LETTERS else PAGE_NUMBERS; refreshKeyboard() }
-        key(bottom, "#+=", .72f, brown, 12f) { page = if (page == PAGE_SYMBOLS) PAGE_LETTERS else PAGE_SYMBOLS; refreshKeyboard() }
-        key(bottom, "😀", .72f, cream, 18f) { page = if (page == PAGE_EMOJI) PAGE_LETTERS else PAGE_EMOJI; refreshKeyboard() }
-        key(bottom, "عربی", .72f, cream, 11f) { page = if (page == PAGE_ARABIC) PAGE_LETTERS else PAGE_ARABIC; refreshKeyboard() }
-        key(bottom, "فاصله", 2.2f, cream, 13f) { commit(" ") }
-        key(bottom, "⌫", .9f, red, 18f, action = { deleteOne() }, longAction = { deleteWord() })
-        key(bottom, "Enter", 1.05f, blue, 12f) { sendEnter() }
+        key(bottom, "۱۲۳", .72f, brown, 12f) {
+            page = if (page == PAGE_NUMBERS) PAGE_LETTERS else PAGE_NUMBERS; refreshKeyboard()
+        }
+        key(bottom, "#+=", .72f, brown, 11f) {
+            page = if (page == PAGE_SYMBOLS) PAGE_LETTERS else PAGE_SYMBOLS; refreshKeyboard()
+        }
+        key(bottom, "😀", .72f, cream, 16f) {
+            page = if (page == PAGE_EMOJI) PAGE_LETTERS else PAGE_EMOJI; refreshKeyboard()
+        }
+        key(bottom, "عربی", .72f, cream, 10f) {
+            page = if (page == PAGE_ARABIC) PAGE_LETTERS else PAGE_ARABIC; refreshKeyboard()
+        }
+        key(bottom, "فاصله", 2.1f, cream, 12f) { commit(" ") }
+        key(bottom, "Enter", 1.0f, blue, 11f) { sendEnter() }
         root.addView(bottom)
         return root
+    }
+
+    private fun variantsFor(ch: String, isEnglish: Boolean): List<String> {
+        if (!isEnglish) return when (ch) {
+            "ی" -> listOf("ئ", "ى", "ي")
+            "ا" -> listOf("آ", "أ", "إ", "ٱ")
+            "ک" -> listOf("ك")
+            "ه" -> listOf("ة", "ۀ")
+            "و" -> listOf("ؤ")
+            "ت" -> listOf("ة")
+            "س" -> listOf("ص")
+            "ز" -> listOf("ذ", "ض", "ظ")
+            else -> emptyList()
+        }
+        return when (ch.lowercase()) {
+            "a" -> listOf("á","à","â","ä","ã","å","æ","ā")
+            "e" -> listOf("é","è","ê","ë","ē")
+            "i" -> listOf("í","ì","î","ï","ī")
+            "o" -> listOf("ó","ò","ô","ö","õ","ø","ō")
+            "u" -> listOf("ú","ù","û","ü","ū")
+            "n" -> listOf("ñ","ń")
+            "c" -> listOf("ç","ć","č")
+            "s" -> listOf("ß","ś","š")
+            "y" -> listOf("ý","ÿ")
+            else -> emptyList()
+        }
+    }
+
+    private fun showVariants(anchor: View, variants: List<String>) {
+        suggestionsPopup?.dismiss()
+        val strip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            setPadding(dp(3f), dp(3f), dp(3f), dp(3f))
+            background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(8f).toFloat() }
+        }
+        variants.forEach { variant ->
+            val button = TextView(this).apply {
+                text = variant; gravity = Gravity.CENTER; textSize = 22f; setTextColor(navy)
+                setPadding(dp(10f), dp(5f), dp(10f), dp(5f))
+                setOnClickListener { commit(variant); suggestionsPopup?.dismiss() }
+            }
+            strip.addView(button)
+        }
+        suggestionsPopup = PopupWindow(strip, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
+            elevation = dp(8f).toFloat()
+            showAsDropDown(anchor, 0, -anchor.height - dp(48f))
+        }
+    }
+
+    private fun addSuggestionDialog() {
+        val input = android.widget.EditText(this).apply { hint = "واژه یا جمله پیشنهادی" }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("افزودن مورد پیشنهادی")
+            .setView(input)
+            .setPositiveButton("ذخیره") { _, _ ->
+                val value = input.text.toString().trim()
+                if (value.isNotEmpty()) {
+                    val items = readSuggestionItems().toMutableList()
+                    if (!items.contains(value)) items.add(value)
+                    saveSuggestionItems(items)
+                    refreshKeyboard()
+                }
+            }
+            .setNegativeButton("انصراف", null)
+            .create().apply {
+                window?.setType(android.view.WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG)
+                show()
+            }
+    }
+
+    private fun readSuggestionItems(): List<String> {
+        val preferences = prefs()
+        if (!preferences.getBoolean("suggestionDefaultsMerged_v1", false)) {
+            val existing = try {
+                val oldArray = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
+                (0 until oldArray.length()).mapNotNull {
+                    oldArray.optString(it).takeIf { value -> value.isNotBlank() }
+                }
+            } catch (_: Exception) { emptyList() }
+            saveSuggestionItems((defaultSuggestionItems() + existing).distinct())
+            preferences.edit().putBoolean("suggestionDefaultsMerged_v1", true).apply()
+        }
+        val raw = preferences.getString("suggestionItemsJson", "[]") ?: "[]"
+        return try {
+            val array = org.json.JSONArray(raw)
+            (0 until array.length()).mapNotNull { array.optString(it).takeIf { value -> value.isNotBlank() } }.distinct()
+        } catch (_: Exception) { emptyList() }
+    }
+
+    private fun defaultSuggestionItems(): List<String> = listOf(
+            "ابزارت درست شد ؟",
+            "لطفاً درستش کن",
+            "حالا بیا این کار را انجام بده",
+            "آفرین به شما",
+            "Cloudflare",
+            "InWorking",
+            "Worker",
+            "GitHubb",
+            "نوار",
+            "دکمه های",
+            "دکمه",
+            "کلیدهای",
+            "کلید",
+            "پس",
+            "چطور",
+            "چجور",
+            "چکار کنم ؟",
+            "ادامه این پروژه اگر ممکنه لطفاً 🦾🌹",
+            "همه را",
+            "همه",
+            "تا اینجا",
+            "اینجا",
+            "برای",
+            "که",
+            "چه",
+            "و",
+            "به",
+            "تو",
+            "متن متنهای",
+            "رنگی",
+            "ردیف",
+            "ردیفهای",
+            "دسترسی",
+            "پیدا",
+            "پنهان",
+            "موارد",
+            "موارد تازه برای پیگیری یا اصلاح",
+            "فارسی",
+            "انگلیسی",
+            "تاریخچه",
+            "تاریخ",
+            "امروز",
+            "فردا",
+            "ساعت",
+            "دقیقاً",
+            "دفعه",
+            "چرا ؟",
+            "در",
+            "من",
+            "گفتگوی",
+            "گفتگو",
+            "توان",
+            "اینکه لینکش خراب است !",
+            "غیرفعال است !",
+            "؟",
+            "ویژه",
+            "بررسی",
+            "کن",
+            "بکن",
+            "بفرمایید",
+            "نتیجه",
+            "ویرایشگر",
+            "ویرایش",
+            "درهمی",
+            "همچنین",
+            "همچنان",
+            "مقدار برابر",
+            "برابر",
+            "مقدار",
+            "پر از",
+            "آنجا",
+            "تمرین",
+            "تنظیمات",
+            "تنظیم",
+            "پایین",
+            "بالایی",
+            "جور باشند",
+            "ناجورند",
+            "باشد",
+            "بله",
+            "نه",
+            "اینها",
+            "آنها را",
+            "آنها",
+            "نشانک",
+            "پیام",
+            "چت",
+            "اولی",
+            "اول",
+            "دوم",
+            "دومی",
+            "باهم",
+            "دوتا",
+            "تکی",
+            "همراه",
+            "بسازش",
+            "بساز",
+            "بیار دانلود",
+            "پروژه این ساختار را بیار برای دانلود",
+            "خالی",
+            "فضای خالی",
+            "مخزن ها",
+            "مخزن",
+            "بزرگ",
+            "کوچکترین",
+            "بزرگترین",
+            "حجم",
+            "اندازه ها",
+            "اندازه",
+            "کمک",
+            "کردن",
+            "بین",
+            "چپ",
+            "راست",
+            "بیازش سمت چپ ردیف",
+            "بیارش سمت راست ردیف",
+            "عمودی افقی",
+            "تکمیل",
+            "ناتمام",
+            "است هست",
+            "موجود",
+            "پاسخ Cloudflare :",
+            "زیر",
+            "دور",
+            "زودتر",
+            "کارش",
+            "انجام بده",
+            "نساز",
+            "پاک کن",
+            "حذف کن",
+            "تمیزکاری",
+            "ساخت",
+            "ساختن",
+            "ساختار"
+    )
+
+    private fun saveSuggestionItems(items: List<String>) {
+        val array = org.json.JSONArray()
+        items.map { it.trim() }.filter { it.isNotEmpty() }.distinct().forEach { array.put(it) }
+        prefs().edit().putString("suggestionItemsJson", array.toString()).apply()
     }
 
     private fun refreshKeyboard() { setInputView(buildKeyboard()) }
@@ -188,7 +483,6 @@ class FastKeysImeService : InputMethodService() {
         val ic = currentInputConnection ?: return
         if (!ic.performContextMenuAction(actionId)) sendShortcut(fallbackKey)
     }
-
     private fun sendShortcut(code: Int) {
         val ic = currentInputConnection ?: return
         ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_CTRL_LEFT))
@@ -196,13 +490,11 @@ class FastKeysImeService : InputMethodService() {
         ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code))
         ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_CTRL_LEFT))
     }
-
     private fun sendEnter() {
         val ic = currentInputConnection ?: return
         ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER))
         ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ENTER))
     }
-
     private fun moveCursor(direction: String) {
         val code = when (direction) {
             "←" -> android.view.KeyEvent.KEYCODE_DPAD_LEFT
@@ -214,23 +506,18 @@ class FastKeysImeService : InputMethodService() {
         ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code))
         ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code))
     }
-
     private fun repeatArrow(direction: String) {
         stopRepeat()
         val task = object : Runnable {
             override fun run() { moveCursor(direction); handler.postDelayed(this, 90) }
         }
-        repeatTask = task
-        handler.postDelayed(task, 250)
+        repeatTask = task; handler.postDelayed(task, 250)
     }
-
-    private fun stopRepeat() {
-        repeatTask?.let { handler.removeCallbacks(it) }
-        repeatTask = null
-    }
+    private fun stopRepeat() { repeatTask?.let { handler.removeCallbacks(it) }; repeatTask = null }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         stopRepeat()
+        suggestionsPopup?.dismiss()
         super.onFinishInputView(finishingInput)
     }
 }

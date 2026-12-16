@@ -65,7 +65,7 @@ class FastKeysImeService : InputMethodService() {
         ): Button {
             val b = Button(this).apply {
                 text = label
-                setTextColor(if (bg == brown) Color.YELLOW else navy)
+                setTextColor(navy)
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,
                     (size * scale.coerceAtLeast(.45f)).coerceIn(8f, 30f))
                 typeface = Typeface.DEFAULT_BOLD
@@ -183,6 +183,34 @@ class FastKeysImeService : InputMethodService() {
             startActivity(android.content.Intent(this, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         root.addView(tools)
+
+        // A dedicated horizontally scrollable symbol row directly below the four cursor arrows.
+        // Fixed-width keys keep every requested symbol reachable on narrow phone screens.
+        val symbolStripRow = row()
+        val symbolScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            isFillViewport = false
+            addView(symbolStripRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+        val requestedSymbols = listOf("}", "{", "]", "[", "<", ">", "!", "✓", "~", "•", "°", "÷", "×", "=", "|", "🟫", "-", "_", "+")
+        requestedSymbols.forEach { symbol ->
+            val symbolKey = key(symbolStripRow, symbol, weight = 1f, size = 18f) { commit(symbol) }
+            symbolKey.layoutParams = (symbolKey.layoutParams as LinearLayout.LayoutParams).apply {
+                width = dp(43f)
+                weight = 0f
+            }
+        }
+        val diacriticsKey = key(symbolStripRow, "اعراب", weight = 1f, size = 12f) {
+            page = if (page == PAGE_ARABIC) PAGE_LETTERS else PAGE_ARABIC
+            refreshKeyboard()
+        }
+        diacriticsKey.layoutParams = (diacriticsKey.layoutParams as LinearLayout.LayoutParams).apply {
+            width = dp(58f)
+            weight = 0f
+        }
+        root.addView(symbolScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(52f)
+        ))
 
         // The number row sits directly above the alphabet and follows the active language.
         val numberRow = row()
@@ -554,10 +582,16 @@ class FastKeysImeService : InputMethodService() {
         val ctrl = android.view.KeyEvent.KEYCODE_CTRL_LEFT
         val meta = android.view.KeyEvent.META_CTRL_ON
         val eventTime = android.os.SystemClock.uptimeMillis()
-        ic.sendKeyEvent(android.view.KeyEvent(eventTime, eventTime, android.view.KeyEvent.ACTION_DOWN, ctrl, 0, meta))
-        ic.sendKeyEvent(android.view.KeyEvent(eventTime, eventTime, android.view.KeyEvent.ACTION_DOWN, code, 0, meta))
-        ic.sendKeyEvent(android.view.KeyEvent(eventTime, eventTime, android.view.KeyEvent.ACTION_UP, code, 0, meta))
-        ic.sendKeyEvent(android.view.KeyEvent(eventTime, eventTime, android.view.KeyEvent.ACTION_UP, ctrl, 0, 0))
+        fun keyEvent(action: Int, keyCode: Int, metaState: Int) =
+            android.view.KeyEvent(
+                eventTime, eventTime, action, keyCode, 0, metaState,
+                android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0,
+                android.view.InputDevice.SOURCE_KEYBOARD
+            )
+        ic.sendKeyEvent(keyEvent(android.view.KeyEvent.ACTION_DOWN, ctrl, meta))
+        ic.sendKeyEvent(keyEvent(android.view.KeyEvent.ACTION_DOWN, code, meta))
+        ic.sendKeyEvent(keyEvent(android.view.KeyEvent.ACTION_UP, code, meta))
+        ic.sendKeyEvent(keyEvent(android.view.KeyEvent.ACTION_UP, ctrl, 0))
     }
     private fun sendEnter() {
         val ic = currentInputConnection ?: return

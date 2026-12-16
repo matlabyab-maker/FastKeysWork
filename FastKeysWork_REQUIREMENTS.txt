@@ -53,4 +53,18 @@ STRUCTURE
 - Existing package name, application ID, manifest, Gradle files, and GitHub Actions workflow are preserved.
 
 
-Compile error fix (2026-12-16): sendShortcut now uses the six-argument KeyEvent constructor with uptime timestamps, action, keycode, repeat count, and meta state. Requires GitHub Actions assembleDebug verification.
+Compile error fix prepared (2026-12-16): sendShortcut now uses the full KeyEvent constructor, explicitly supplying virtual-keyboard device ID and keyboard source in addition to timestamps, action, keycode, repeat count, and meta state. GitHub Actions assembleDebug verification is still required.
+
+
+USER REQUEST UPDATE (2026-12-16)
+IMPLEMENTED IN SOURCE
+- Changed the text color of all keyboard keys to navy, including brown-background number/symbol keys.
+- Added a dedicated horizontally scrollable row directly below the four cursor-arrow keys.
+- Added the requested keys to that row: } { ] [ < > ! ✓ ~ • ° ÷ × = | 🟫, plus hyphen (-), underscore (_), mathematical plus (+), and «اعراب».
+- The «اعراب» key opens/closes the existing Arabic diacritics page.
+- The symbol row uses fixed-width touch targets and horizontal scrolling so all keys remain accessible on narrow screens.
+
+PARTIAL / NEEDS DEVICE TESTING
+- Verify the new symbol row's height, horizontal scrolling, and touch targets on the target phone.
+- Verify the «اعراب» key opens the diacritics page and that each symbol inserts correctly in Persian and English text fields.
+- Run GitHub Actions / Gradle :app:assembleDebug; no Android SDK/Gradle build was run in this environment.

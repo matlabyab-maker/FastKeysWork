@@ -1,0 +1,37 @@
+FastKeysWork - Change and Requirements Ledger
+
+IMPLEMENTED IN SOURCE
+- Removed the former top suggestion/title row containing the oversized FastKeysWork/Persian controls.
+- Added a Persian/English language toggle to the bottom keyboard row.
+- Added working keyboard page switches for letters, numbers, symbols, Arabic marks, and emoji.
+- Number, symbol, Arabic-mark, and emoji keys insert their displayed characters through InputConnection.commitText.
+- Added/retained the bottom-row controls for language, numbers, symbols, emoji, Arabic marks, space, backspace, and Enter.
+- Arrow keys now send both ACTION_DOWN and ACTION_UP events; long-press repeat is stopped on touch release/cancel.
+- Copy, Paste, Select All use editor context-menu actions with Ctrl-key fallback; Undo/Redo use Ctrl+Z/Ctrl+Y.
+- Setup opens the app's settings activity.
+- Key height increased from 42dp to 50.4dp (20%) at 100% keyboard scale.
+- Existing independent text-size and keyboard-scale settings remain locally persisted.
+
+NOT IMPLEMENTED / NOT CLAIMED
+- No APK is included in this source ZIP.
+- No new automatic word prediction/dictionary has been added.
+- No guarantee of identical Copy/Paste/Undo/Redo behavior in every target app; some editors restrict these actions.
+
+PARTIAL / NEEDS DEVICE TESTING
+- Verify Copy/Paste/Select All and Undo/Redo across different text fields and apps.
+- Verify arrow navigation and long-press repeat on the target Android device.
+- Verify visual fit at very small keyboard-scale settings (10%-30%).
+- Verify all symbol glyphs and emoji render correctly with the device's fonts.
+- Run Gradle :app:assembleDebug and install/test on a real Android device; build was not run in this environment because Gradle/Android build tooling was unavailable.
+
+FILES CHANGED
+- app/src/main/java/com/fastkeyswork/FastKeysImeService.kt
+  Reworked keyboard layout, bottom language control, functional mode pages, editing actions, arrow key events, and 20% key-height increase.
+- README_FA.md
+  Updated feature and testing notes.
+- FastKeysWork_REQUIREMENTS.txt
+  Added this implementation/verification ledger.
+
+STRUCTURE
+- No source folders, package names, Gradle files, manifest entries, or workflow files were moved or removed.
+- No project wrapper directory was added inside the project root.

@@ -712,8 +712,9 @@ class FastKeysImeService : InputMethodService() {
         }
         val ic = currentInputConnection ?: return
         val meta = if (selectionMode) android.view.KeyEvent.META_SHIFT_ON else 0
-        ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code, 0, meta))
-        ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code, 0, meta))
+        val downTime = android.os.SystemClock.uptimeMillis()
+        ic.sendKeyEvent(android.view.KeyEvent(downTime, downTime, android.view.KeyEvent.ACTION_DOWN, code, 0, meta))
+        ic.sendKeyEvent(android.view.KeyEvent(downTime, android.os.SystemClock.uptimeMillis(), android.view.KeyEvent.ACTION_UP, code, 0, meta))
     }
     private fun repeatArrow(direction: String) {
         stopRepeat()

@@ -127,3 +127,14 @@ PARTIAL / NEEDS DEVICE TESTING
 FILES CHANGED IN THIS UPDATE
 - app/src/main/java/com/fastkeyswork/FastKeysImeService.kt
 - FastKeysWork_REQUIREMENTS.txt
+
+
+BUILD ERROR FIX (2026-12-16)
+IMPLEMENTED IN SOURCE
+- Fixed the two Kotlin compilation errors in moveCursor(): KeyEvent is now constructed with the six-argument overload using Long uptime timestamps, action, key code, repeat count, and meta state.
+- Preserved Shift-selection behavior by passing META_SHIFT_ON when selection mode is active.
+- This directly addresses the reported Int-versus-Long and Int-versus-String constructor overload mismatch at the previous lines 715-716.
+
+NEEDS VERIFICATION
+- Run GitHub Actions / Gradle :app:assembleDebug to confirm compilation.
+- Test all four cursor arrows, including Shift+arrow selection, on the device.

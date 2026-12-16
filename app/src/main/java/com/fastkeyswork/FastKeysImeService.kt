@@ -45,7 +45,7 @@ class FastKeysImeService : InputMethodService() {
             val b = Button(this).apply {
                 text = label
                 setTextColor(if (bg == brown) Color.YELLOW else navy)
-                textSize = (size * scale.coerceAtLeast(0.45f)).coerceIn(8f, 30f)
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, (size * scale.coerceAtLeast(0.45f)).coerceIn(8f, 30f))
                 typeface = Typeface.DEFAULT_BOLD
                 isAllCaps = false
                 minHeight = 0; minimumHeight = 0
@@ -134,10 +134,12 @@ class FastKeysImeService : InputMethodService() {
     private fun menu(id: Int) { currentInputConnection?.performContextMenuAction(id) }
     private fun sendShortcut(code: Int) {
         val ic = currentInputConnection ?: return
-        ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code, 0, 0,
-            0, android.view.KeyEvent.META_CTRL_ON))
-        ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code, 0, 0,
-            0, android.view.KeyEvent.META_CTRL_ON))
+        ic.sendKeyEvent(android.view.KeyEvent(
+            android.view.KeyEvent.ACTION_DOWN, code, 0, android.view.KeyEvent.META_CTRL_ON
+        ))
+        ic.sendKeyEvent(android.view.KeyEvent(
+            android.view.KeyEvent.ACTION_UP, code, 0, android.view.KeyEvent.META_CTRL_ON
+        ))
     }
     private fun moveCursor(a: String) {
         val key = when (a) { "←" -> android.view.KeyEvent.KEYCODE_DPAD_LEFT; "→" -> android.view.KeyEvent.KEYCODE_DPAD_RIGHT; "↑" -> android.view.KeyEvent.KEYCODE_DPAD_UP; else -> android.view.KeyEvent.KEYCODE_DPAD_DOWN }
@@ -163,7 +165,7 @@ class FastKeysImeService : InputMethodService() {
         emojis.chunked(8).forEach { chunk ->
             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             chunk.forEach { emoji ->
-                val b = Button(this).apply { text = emoji; textSize = 22f; setOnClickListener { commit(emoji) } }
+                val b = Button(this).apply { text = emoji.toString(); setTextSize(22f); setOnClickListener { commit(emoji.toString()) } }
                 line.addView(b, LinearLayout.LayoutParams(0, 44, 1f))
             }
             r.addView(line)

@@ -20,6 +20,7 @@ import android.widget.Toast
 
 class FastKeysImeService : InputMethodService() {
     private var english = false
+    private var shifted = false
     private var page = PAGE_LETTERS
     private val navy = Color.rgb(16, 43, 101)
     private val cream = Color.rgb(255, 244, 185)
@@ -45,7 +46,7 @@ class FastKeysImeService : InputMethodService() {
 
     private fun buildKeyboard(): View {
         val scale = (prefs().getInt("keyboardScale", 100) / 100f).coerceIn(.10f, 1f)
-        val textSize = prefs().getInt("textSize", 18).toFloat()
+        val textSize = (prefs().getInt("textSize", 20).toFloat() * 1.10f).coerceAtMost(30f)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(2f), dp(1f), dp(2f), dp(1f))
@@ -71,10 +72,11 @@ class FastKeysImeService : InputMethodService() {
                 isAllCaps = false
                 minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0
                 setPadding(dp(1f), 0, dp(1f), 0)
-                background = GradientDrawable().apply {
+                val keyDrawable = GradientDrawable().apply {
                     setColor(bg); cornerRadius = dp(8f).toFloat()
                     setStroke(dp(1f), Color.rgb(214, 196, 139))
                 }
+                background = keyDrawable
                 setOnClickListener {
                     performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                     action?.invoke()
@@ -86,11 +88,20 @@ class FastKeysImeService : InputMethodService() {
                         true
                     }
                 }
-                if (label == "←" || label == "↑" || label == "↓" || label == "→") {
-                    setOnTouchListener { _, event ->
-                        if (event.action == MotionEvent.ACTION_UP || event.action == MotionEvent.ACTION_CANCEL) stopRepeat()
-                        false
+                // A soft yellow flash gives visible feedback on every key press.
+                setOnTouchListener { _, event ->
+                    when (event.action) {
+                        MotionEvent.ACTION_DOWN -> {
+                            keyDrawable.setColor(Color.rgb(255, 255, 150))
+                            invalidate()
+                        }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                            keyDrawable.setColor(bg)
+                            invalidate()
+                            if (label == "←" || label == "↑" || label == "↓" || label == "→") stopRepeat()
+                        }
                     }
+                    false
                 }
             }
             val height = dp(50.4f * scale).coerceAtLeast(dp(22f))
@@ -118,16 +129,21 @@ class FastKeysImeService : InputMethodService() {
                 addView(contentRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
             }
             suggestionBox.addView(scroll, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(25.2f * scale).coerceAtLeast(dp(14f))))
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(25f)))
         }
-        val maxChipWidth = (resources.displayMetrics.widthPixels / 2).coerceAtLeast(dp(90f))
+        val suggestionFontSize = prefs().getInt("suggestionTextSize", 10).toFloat().coerceIn(8f, 14f)
+        val maxChipWidth = (resources.displayMetrics.widthPixels * .62f).toInt().coerceAtLeast(dp(90f))
         suggestionItems.forEachIndexed { index, item ->
+            val calculatedChipWidth = (item.length * suggestionFontSize * .56f * resources.displayMetrics.density + dp(12f))
+                .toInt().coerceIn(dp(42f), maxChipWidth)
             val chip = TextView(this).apply {
                 text = item
                 gravity = Gravity.CENTER
-                maxLines = 2
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                includeFontPadding = false
                 setTextColor(navy)
-                this.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, (10f * scale.coerceAtLeast(.7f)).coerceIn(8f, 12f))
+                this.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, suggestionFontSize)
                 setPadding(dp(5f), 0, dp(5f), 0)
                 maxWidth = maxChipWidth
                 background = GradientDrawable().apply {
@@ -142,7 +158,7 @@ class FastKeysImeService : InputMethodService() {
                 }
             }
             suggestionRows[index % 2].addView(chip, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
+                calculatedChipWidth, ViewGroup.LayoutParams.MATCH_PARENT).apply {
                 setMargins(dp(1f), dp(1f), dp(1f), dp(1f))
             })
         }
@@ -153,25 +169,26 @@ class FastKeysImeService : InputMethodService() {
         suggestionRows[1].addView(addSuggestion, LinearLayout.LayoutParams(dp(34f), ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(suggestionBox)
 
-        // The number row is always visible, including on symbols and emoji pages.
-        val numberRow = row()
-        "1234567890".forEach { c -> key(numberRow, c.toString(), bg = brown, size = 17f) { commit(c.toString()) } }
-        root.addView(numberRow)
-
         val tools = row()
         listOf("←", "↑", "↓", "→").forEach { arrow ->
-            key(tools, arrow, .58f, size = 16f,
+            key(tools, arrow, .62f, size = 23f,
                 longAction = { repeatArrow(arrow) }, action = { moveCursor(arrow) })
         }
-        key(tools, "Undo", .76f, size = 10f) { sendShortcut(android.view.KeyEvent.KEYCODE_Z) }
-        key(tools, "Redo", .76f, size = 10f) { sendShortcut(android.view.KeyEvent.KEYCODE_Y) }
-        key(tools, "Copy", .76f, size = 10f) { editAction(android.R.id.copy, android.view.KeyEvent.KEYCODE_C) }
-        key(tools, "Paste", .76f, size = 10f) { editAction(android.R.id.paste, android.view.KeyEvent.KEYCODE_V) }
-        key(tools, "All", .66f, size = 10f) { editAction(android.R.id.selectAll, android.view.KeyEvent.KEYCODE_A) }
-        key(tools, "Setup", .82f, size = 10f) {
+        key(tools, "Undo", .76f, size = 12f) { sendShortcut(android.view.KeyEvent.KEYCODE_Z) }
+        key(tools, "Redo", .76f, size = 12f) { sendShortcut(android.view.KeyEvent.KEYCODE_Y) }
+        key(tools, "Copy", .76f, size = 12f) { editAction(android.R.id.copy, android.view.KeyEvent.KEYCODE_C) }
+        key(tools, "Paste", .76f, size = 12f) { editAction(android.R.id.paste, android.view.KeyEvent.KEYCODE_V) }
+        key(tools, "All", .66f, size = 12f) { editAction(android.R.id.selectAll, android.view.KeyEvent.KEYCODE_A) }
+        key(tools, "Setup", .82f, size = 12f) {
             startActivity(android.content.Intent(this, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         root.addView(tools)
+
+        // The number row sits directly above the alphabet and follows the active language.
+        val numberRow = row()
+        val digits = if (english) "1234567890" else "۱۲۳۴۵۶۷۸۹۰"
+        digits.forEach { c -> key(numberRow, c.toString(), bg = brown, size = 19f) { commit(c.toString()) } }
+        root.addView(numberRow)
 
         when (page) {
             PAGE_LETTERS -> {
@@ -186,13 +203,26 @@ class FastKeysImeService : InputMethodService() {
                 )
                 rows.forEachIndexed { index, chars ->
                     val r = row()
-                    chars.forEach { ch ->
-                        val variants = variantsFor(ch, english)
-                        key(r, ch, action = { commit(ch) }, variants = variants)
-                    }
+                    if (index == 1) r.addView(View(this), LinearLayout.LayoutParams(0, dp(1f), .45f))
                     if (index == 2) {
-                        key(r, if (english) "?" else "؟", .72f) { commit(if (english) "?" else "؟") }
-                        key(r, "⌫", 1.15f, red, 18f,
+                        key(r, "⇧", 1.12f, blue, 23f) {
+                            shifted = !shifted
+                            refreshKeyboard()
+                        }
+                        r.addView(View(this), LinearLayout.LayoutParams(0, dp(1f), .18f))
+                    }
+                    chars.forEach { raw ->
+                        val ch = if (english && !shifted) raw.lowercase() else raw
+                        val variants = variantsFor(ch, english)
+                        key(r, ch, action = {
+                            commit(if (english && shifted) ch.uppercase() else ch)
+                            if (english && shifted) { shifted = false; refreshKeyboard() }
+                        }, variants = variants)
+                    }
+                    if (index == 1) r.addView(View(this), LinearLayout.LayoutParams(0, dp(1f), .45f))
+                    if (index == 2) {
+                        r.addView(View(this), LinearLayout.LayoutParams(0, dp(1f), .18f))
+                        key(r, "⌫", 1.45f, red, 23f,
                             longAction = { deleteWord() }, action = { deleteOne() })
                     }
                     root.addView(r)
@@ -203,12 +233,14 @@ class FastKeysImeService : InputMethodService() {
                 addRow(listOf("*","\"", "'", ":", ";", "!", "?", "=", "_", "\\").map { symbol -> symbol to { commit(symbol) } })
             }
             PAGE_SYMBOLS -> {
-                listOf("~ ` | • √ π ÷ × ¶ Δ", "£ ¢ € ¥ ^ ° = { } \\", "© ® ™ ✓ [ ] < > ؟ !").forEach { line ->
-                    val r = row(); line.split(" ").forEach { ch -> key(r, ch, action = { commit(ch) }) }; root.addView(r)
+                listOf("~ ` | • √ π ÷ × ¶ Δ", "£ ¢ € ¥ ^ ° = { } \\", "© ® ™ ✓ [ ] < > ! ?", "🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ 🟤", "🟥 🟧 🟨 🟩 🟦 🟪 ⬛ ⬜ 🟫").forEach { line ->
+                    val r = row()
+                    line.split(" ").forEach { ch -> key(r, ch, size = 19f) { commit(ch) } }
+                    root.addView(r)
                 }
             }
             PAGE_EMOJI -> {
-                val emojis = "😀 😃 😄 😁 😂 🥰 😍 😘 😊 😉 🙂 🙃 😎 🤔 😴 😭 😡 👍 👎 👏 🙏 💪 ❤️ 🧡 💛 💚 💙 💜 🤍 🖤 💔 💯 🔥 ⭐ 🌙 ☀️ 🌈 ☔ ⚽ 🏀 🎾 🎮 🎵 🎉 🎁 🚗 ✈️ 🚀 🏠 🐱 🐶 🐼 🦁 🐸 🐦 🐟 🌹 🌷 🌳 🍎 🍊 🍕 🍔 🍰 ☕ 🥛".split(" ")
+                val emojis = "😀 😃 😄 😁 😂 🥰 😍 😘 😊 😉 🙂 🙃 😎 🤔 😴 😭 😡 👍 👎 👏 🙏 💪 ❤️ 🧡 💛 💚 💙 💜 🤍 🖤 💔 💯 🔥 ⭐ 🌙 ☀️ 🌈 ☔ ⚽ 🏀 🎾 🎮 🎵 🎉 🎁 🚗 ✈️ 🚀 🏠 📁 📂 🗂️ 🗃️ 🗄️ 📄 📂 🐱 🐶 🐼 🦁 🐸 🐦 🐟 🌹 🌷 🌳 🍎 🍊 🍕 🍔 🍰 ☕ 🥛".split(" ")
                 emojis.chunked(8).forEach { chunk ->
                     val r = row(); chunk.forEach { emoji -> key(r, emoji, size = 18f) { commit(emoji) } }
                     repeat(8 - chunk.size) { key(r, "", action = {}) }; root.addView(r)
@@ -238,13 +270,16 @@ class FastKeysImeService : InputMethodService() {
         key(bottom, "عربی", .72f, cream, 10f) {
             page = if (page == PAGE_ARABIC) PAGE_LETTERS else PAGE_ARABIC; refreshKeyboard()
         }
-        key(bottom, "فاصله", 2.1f, cream, 12f) { commit(" ") }
-        key(bottom, "Enter", 1.0f, blue, 11f) { sendEnter() }
+        key(bottom, "Enter", 1.0f, blue, 13f) { sendEnter() }
+        key(bottom, "فاصله", 2.1f, cream, 14f) { commit(" ") }
+        key(bottom, ".", .66f, cream, 20f, variants = variantsFor(".", english)) { commit(".") }
+        key(bottom, if (english) "?" else "؟", .72f, cream, 20f) { commit(if (english) "?" else "؟") }
         root.addView(bottom)
         return root
     }
 
     private fun variantsFor(ch: String, isEnglish: Boolean): List<String> {
+        if (ch == ".") return listOf(":", ";", "…", "·", "•", "⋮", "۔", "｡", "。", "።", "׃")
         if (!isEnglish) return when (ch) {
             "ی" -> listOf("ئ", "ى", "ي")
             "ا" -> listOf("آ", "أ", "إ", "ٱ")
@@ -273,21 +308,49 @@ class FastKeysImeService : InputMethodService() {
     private fun showVariants(anchor: View, variants: List<String>) {
         suggestionsPopup?.dismiss()
         val strip = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            setPadding(dp(3f), dp(3f), dp(3f), dp(3f))
-            background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(8f).toFloat() }
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4f), dp(4f), dp(4f), dp(4f))
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(10f).toFloat()
+                setStroke(dp(1f), Color.LTGRAY)
+            }
         }
         variants.forEach { variant ->
             val button = TextView(this).apply {
-                text = variant; gravity = Gravity.CENTER; textSize = 22f; setTextColor(navy)
-                setPadding(dp(10f), dp(5f), dp(10f), dp(5f))
+                text = variant
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                setTextColor(navy)
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 25f)
+                setPadding(dp(5f), dp(4f), dp(5f), dp(4f))
+                minWidth = dp(54f)
+                minHeight = dp(58f)
+                background = GradientDrawable().apply {
+                    setColor(Color.rgb(255, 248, 218))
+                    cornerRadius = dp(7f).toFloat()
+                }
                 setOnClickListener { commit(variant); suggestionsPopup?.dismiss() }
             }
-            strip.addView(button)
+            strip.addView(button, LinearLayout.LayoutParams(dp(58f), dp(60f)).apply {
+                setMargins(dp(2f), 0, dp(2f), 0)
+            })
         }
-        suggestionsPopup = PopupWindow(strip, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
-            elevation = dp(8f).toFloat()
-            showAsDropDown(anchor, 0, -anchor.height - dp(48f))
+        val scroller = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            isFillViewport = false
+            addView(strip, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+        val popupWidth = (resources.displayMetrics.widthPixels - dp(12f)).coerceAtLeast(dp(180f))
+        suggestionsPopup = PopupWindow(scroller, popupWidth, dp(70f), false).apply {
+            elevation = dp(10f).toFloat()
+            isFocusable = false
+            isTouchable = true
+            isOutsideTouchable = false
+            isClippingEnabled = false
+            setBackgroundDrawable(GradientDrawable().apply { setColor(Color.TRANSPARENT) })
+            showAsDropDown(anchor, 0, -anchor.height - dp(74f))
         }
     }
 
@@ -475,7 +538,12 @@ class FastKeysImeService : InputMethodService() {
     }
 
     private fun refreshKeyboard() { setInputView(buildKeyboard()) }
-    private fun commit(s: String) { currentInputConnection?.commitText(s, 1) }
+    private fun commit(s: String) {
+        val connection = currentInputConnection ?: return
+        connection.beginBatchEdit()
+        connection.commitText(s, 1)
+        connection.endBatchEdit()
+    }
     private fun deleteOne() { currentInputConnection?.deleteSurroundingText(1, 0) }
     private fun deleteWord() { currentInputConnection?.deleteSurroundingText(30, 0) }
 

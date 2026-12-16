@@ -34,7 +34,7 @@ class MainActivity : Activity() {
         root.addView(actionButton("انتخاب FastKeysWork") {
             (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
         })
-        addSlider(root, "اندازه متن", "textSize", 10, 36, 18)
+        addSlider(root, "اندازه متن", "textSize", 10, 36, 20)
         addSlider(root, "اندازه کیبورد", "keyboardScale", 10, 100, 100)
         root.addView(TextView(this).apply {
             text = "تنظیمات روی همین دستگاه ذخیره می‌شوند."

@@ -127,7 +127,7 @@ class FastKeysImeService : InputMethodService() {
                 gravity = Gravity.CENTER
                 maxLines = 2
                 setTextColor(navy)
-                textSize = (10f * scale.coerceAtLeast(.7f)).coerceIn(8f, 12f)
+                this.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, (10f * scale.coerceAtLeast(.7f)).coerceIn(8f, 12f))
                 setPadding(dp(5f), 0, dp(5f), 0)
                 maxWidth = maxChipWidth
                 background = GradientDrawable().apply {
@@ -147,7 +147,7 @@ class FastKeysImeService : InputMethodService() {
             })
         }
         val addSuggestion = TextView(this).apply {
-            text = "+"; gravity = Gravity.CENTER; textSize = 18f; setTextColor(navy)
+            text = "+"; gravity = Gravity.CENTER; this.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18f); setTextColor(navy)
             setOnClickListener { addSuggestionDialog() }
         }
         suggestionRows[1].addView(addSuggestion, LinearLayout.LayoutParams(dp(34f), ViewGroup.LayoutParams.MATCH_PARENT))

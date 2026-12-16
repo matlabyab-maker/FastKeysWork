@@ -15,13 +15,13 @@ IMPLEMENTED IN SOURCE
 - Preserved the existing separate keyboard scale and text size settings and Setup control.
 
 NOT IMPLEMENTED / WAITING FOR USER CONTENT
-- The user referred to a list of suggested words/phrases to store, but no actual list was present in the message. The suggestion storage and add UI are implemented; populate it when the user sends the exact list. Text is deduplicated without splitting sentences or punctuation.
+- No further default suggestion content is pending; the 134-item list supplied by the user is included.
 
 PARTIAL / NEEDS DEVICE TESTING
 - Test long-press variant popups on the actual Android device; some device/IME interaction behavior can vary.
 - Test suggestion strip layout with long sentences and many stored items.
 - Test Copy/Paste/Undo/Redo and Enter in multiple editor apps.
-- Run Gradle :app:assembleDebug and install/test on a real Android device; build was not run in this environment.
+- Re-run Gradle :app:assembleDebug in GitHub Actions to confirm the Kotlin compile fix, then install/test on a real Android device; this environment did not run the build.
 
 FILES CHANGED
 - app/src/main/java/com/fastkeyswork/FastKeysImeService.kt
@@ -41,3 +41,8 @@ ADDITIONAL SUGGESTION MEMORY UPDATE
 - All stored suggestions are available in the two-row suggestion strip using horizontal scrolling; each chip can wrap to two lines.
 - Tap a suggestion to type the complete item. Long-press it to remove it. Use + to add another item.
 - The initial list is installed only when no suggestion list exists, so a user's already-saved list is not overwritten on later app launches.
+
+
+LATEST BUILD ERROR FIX
+- Fixed the two Kotlin compile errors reported at FastKeysImeService.kt lines 130 and 150. Android TextView textSize is now set through setTextSize(TypedValue.COMPLEX_UNIT_SP, ...), instead of assigning to the read-only textSize property.
+- ZIP integrity check passed. A new Gradle build has not yet been run, so successful APK compilation is not claimed.

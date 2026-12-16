@@ -101,7 +101,7 @@ class FastKeysImeService : InputMethodService() {
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                             keyDrawable.setColor(bg)
                             invalidate()
-                            if (label == "←" || label == "↑" || label == "↓" || label == "→") stopRepeat()
+                            if (label == "←" || label == "↑" || label == "↓" || label == "→" || label == "⌫") stopRepeat()
                         }
                     }
                     false
@@ -230,7 +230,7 @@ class FastKeysImeService : InputMethodService() {
             isFillViewport = false
             addView(symbolStripRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
-        val defaultSymbolOrder = listOf("🧮", "«", "»", "×", "÷", "-", "_", "=", "(", ")", "[", "]", "{", "}", "<", ">", "|", "✓", "!", "+", "°", "~")
+        val defaultSymbolOrder = listOf("«", "»", "×", "÷", "-", "_", "=", "(", ")", "[", "]", "{", "}", "<", ">", "|", "✓", "!", "+", "°", "~")
         val savedOrder = try {
             val raw = prefs().getString("mainSymbolOrder", null)
             if (raw.isNullOrBlank()) emptyList() else {
@@ -247,14 +247,7 @@ class FastKeysImeService : InputMethodService() {
             prefs().edit().putString("mainSymbolOrder", arr.toString()).apply()
         }
         symbolOrder.forEach { symbol ->
-            val symbolKey = if (symbol == "🧮") {
-                key(symbolStripRow, symbol, weight = 1f, size = 18f) {
-                    page = if (page == PAGE_NUMBERS) PAGE_LETTERS else PAGE_NUMBERS
-                    refreshKeyboard()
-                }
-            } else {
-                key(symbolStripRow, symbol, weight = 1f, size = 18f, longAction = { repeatSymbol(symbol) }) { commit(symbol) }
-            }
+            val symbolKey = key(symbolStripRow, symbol, weight = 1f, size = 18f, longAction = { repeatSymbol(symbol) }) { commit(symbol) }
             symbolKey.layoutParams = (symbolKey.layoutParams as LinearLayout.LayoutParams).apply { width = dp(43f); weight = 0f }
             symbolKey.setOnTouchListener { view, event ->
                 val drawable = view.background as? GradientDrawable
@@ -275,7 +268,7 @@ class FastKeysImeService : InputMethodService() {
         // The number row sits directly above the alphabet and follows the active language.
         val numberRow = row()
         val digits = if (english) "1234567890" else "۱۲۳۴۵۶۷۸۹۰"
-        digits.forEach { c -> key(numberRow, c.toString(), bg = brown, textColor = Color.YELLOW, size = 19f) { commit(c.toString()) } }
+        digits.forEach { c -> key(numberRow, c.toString(), bg = brown, textColor = Color.YELLOW, size = 38f) { commit(c.toString()) } }
         if (prefs().getBoolean("showNumberRow", true)) root.addView(numberRow)
 
         when (page) {
@@ -317,7 +310,6 @@ class FastKeysImeService : InputMethodService() {
                                 refreshKeyboard()
                             }
                         )
-                        r.addView(View(this), LinearLayout.LayoutParams(0, dp(1f), .45f))
                     }
                     chars.forEach { raw ->
                         val upperMode = shifted || capsLocked
@@ -333,7 +325,7 @@ class FastKeysImeService : InputMethodService() {
                     }
                     if (index == 2) {
                         key(r, "⌫", 1.45f, red, 23f,
-                            longAction = { deleteWord() }, action = { deleteOne() })
+                            longAction = { repeatDelete() }, action = { deleteOne() })
                     }
                     root.addView(r)
                 }
@@ -377,8 +369,8 @@ class FastKeysImeService : InputMethodService() {
         key(bottom, "Hide", .72f, Color.rgb(215, 225, 242), 11f) {
             showHideMenu(languageKey)
         }
-        if (page != PAGE_LETTERS) key(bottom, "⌫", .82f, red, 21f, longAction = { deleteWord() }) { deleteOne() }
-        key(bottom, "فاصله", 3.0f, cream, 14f) { commit(" ") }
+        if (page != PAGE_LETTERS) key(bottom, "⌫", .82f, red, 21f, longAction = { repeatDelete() }) { deleteOne() }
+        key(bottom, "فاصله", 2.0f, cream, 14f) { commit(" ") }
         key(bottom, "،", .58f, cream, 19f) { commit("،") }
         key(bottom, ".", .66f, cream, 20f, variants = variantsFor(".", english)) { commit(".") }
         key(bottom, if (english) "?" else "؟", .54f, cream, 20f) { commit(if (english) "?" else "؟") }
@@ -449,11 +441,21 @@ class FastKeysImeService : InputMethodService() {
     }
 
     private fun commitEmoji(emoji: String) {
+        // Emoji are Unicode grapheme sequences (often multiple code points).
+        // Send the complete string through the same InputConnection used by
+        // ordinary keys; if the target editor declines commitText, fall back
+        // to a composing-text commit without splitting surrogate pairs or VS16.
         val ic = currentInputConnection ?: return
         ic.beginBatchEdit()
-        ic.finishComposingText()
-        ic.commitText(emoji, 1)
-        ic.endBatchEdit()
+        try {
+            val accepted = ic.commitText(emoji, 1)
+            if (!accepted) {
+                ic.setComposingText(emoji, 1)
+                ic.finishComposingText()
+            }
+        } finally {
+            ic.endBatchEdit()
+        }
     }
 
     private fun variantsFor(ch: String, isEnglish: Boolean): List<String> {
@@ -740,6 +742,20 @@ class FastKeysImeService : InputMethodService() {
             ic.deleteSurroundingText(count, 0)
         }
     }
+    private fun repeatDelete() {
+        stopRepeat()
+        // Long-press deletes one Unicode character at a time, never a whole word.
+        deleteOne()
+        val task = object : Runnable {
+            override fun run() {
+                deleteOne()
+                handler.postDelayed(this, 85L)
+            }
+        }
+        repeatTask = task
+        handler.postDelayed(task, 300L)
+    }
+
     private fun deleteWord() {
         val ic = currentInputConnection ?: return
         val selected = ic.getSelectedText(0)

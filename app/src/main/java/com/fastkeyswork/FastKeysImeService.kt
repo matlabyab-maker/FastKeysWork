@@ -32,6 +32,7 @@ class FastKeysImeService : InputMethodService() {
     private val handler = Handler(Looper.getMainLooper())
     private var repeatTask: Runnable? = null
     private var suggestionsPopup: PopupWindow? = null
+    private var hideMenuPopup: PopupWindow? = null
 
     companion object {
         private const val PAGE_LETTERS = 0
@@ -170,7 +171,7 @@ class FastKeysImeService : InputMethodService() {
             setOnClickListener { addSuggestionDialog() }
         }
         suggestionRows[1].addView(addSuggestion, LinearLayout.LayoutParams(dp(34f), ViewGroup.LayoutParams.MATCH_PARENT))
-        root.addView(suggestionBox)
+        if (prefs().getBoolean("showSuggestionBar", true)) root.addView(suggestionBox)
 
         val tools = row()
         listOf("←", "→", "↑", "↓").forEach { arrow ->
@@ -279,7 +280,7 @@ class FastKeysImeService : InputMethodService() {
         val numberRow = row()
         val digits = if (english) "1234567890" else "۱۲۳۴۵۶۷۸۹۰"
         digits.forEach { c -> key(numberRow, c.toString(), bg = brown, textColor = Color.YELLOW, size = 19f) { commit(c.toString()) } }
-        root.addView(numberRow)
+        if (prefs().getBoolean("showNumberRow", true)) root.addView(numberRow)
 
         when (page) {
             PAGE_LETTERS -> {
@@ -293,6 +294,8 @@ class FastKeysImeService : InputMethodService() {
                     listOf("ظ","ط","ز","ر","ذ","د","و","پ","ژ")
                 )
                 rows.forEachIndexed { index, chars ->
+                    if ((index == 0 && !prefs().getBoolean("showFirstLetterRow", true)) ||
+                        (index == 1 && !prefs().getBoolean("showSecondLetterRow", true))) return@forEachIndexed
                     val r = row()
                     if (index == 1) {
                         key(
@@ -372,8 +375,11 @@ class FastKeysImeService : InputMethodService() {
         }
 
         val bottom = row()
-        key(bottom, if (english) "EN" else "فا", .92f, blue, 14f) {
+        val languageKey = key(bottom, if (english) "EN" else "فا", .92f, blue, 14f) {
             english = !english; page = PAGE_LETTERS; refreshKeyboard()
+        }
+        key(bottom, "Hide", .72f, Color.rgb(215, 225, 242), 11f) {
+            showHideMenu(languageKey)
         }
         // Replace the redundant 123 switch with the opening quotation mark; long-press offers its pair.
         key(bottom, "«", .72f, brown, 17f, variants = variantsFor("«", english)) { commit("«") }
@@ -386,6 +392,54 @@ class FastKeysImeService : InputMethodService() {
         key(bottom, "Enter", 1.45f, blue, 16f) { sendEnter() }
         root.addView(bottom)
         return root
+    }
+
+    private fun showHideMenu(anchor: View) {
+        hideMenuPopup?.dismiss()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(12f).toFloat()
+                setStroke(dp(1f), Color.LTGRAY)
+            }
+        }
+        val options = listOf(
+            "showSuggestionBar" to "نوار کلمات پیشنهادی",
+            "showFirstLetterRow" to "ردیف اول",
+            "showSecondLetterRow" to "ردیف دوم",
+            "showNumberRow" to "ردیف شماره‌ها"
+        )
+        options.forEach { (preferenceKey, title) ->
+            val visible = prefs().getBoolean(preferenceKey, true)
+            val item = TextView(this).apply {
+                text = (if (visible) "✓  " else "○  ") + title
+                gravity = Gravity.CENTER_VERTICAL
+                setTextColor(navy)
+                textSize = 15f
+                setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+                minHeight = dp(46f)
+                background = GradientDrawable().apply {
+                    setColor(if (visible) Color.rgb(235, 244, 255) else Color.rgb(248, 248, 248))
+                    cornerRadius = dp(7f).toFloat()
+                }
+                setOnClickListener {
+                    prefs().edit().putBoolean(preferenceKey, !prefs().getBoolean(preferenceKey, true)).apply()
+                    hideMenuPopup?.dismiss()
+                    refreshKeyboard()
+                }
+            }
+            panel.addView(item, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f)).apply {
+                setMargins(0, dp(2f), 0, dp(2f))
+            })
+        }
+        hideMenuPopup = PopupWindow(panel, dp(240f), ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
+            elevation = dp(12f).toFloat()
+            isOutsideTouchable = true
+            setBackgroundDrawable(GradientDrawable().apply { setColor(Color.TRANSPARENT) })
+            showAsDropDown(anchor, -dp(70f), -dp(210f))
+        }
     }
 
     private fun variantsFor(ch: String, isEnglish: Boolean): List<String> {

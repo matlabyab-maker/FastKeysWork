@@ -138,3 +138,11 @@ IMPLEMENTED IN SOURCE
 NEEDS VERIFICATION
 - Run GitHub Actions / Gradle :app:assembleDebug to confirm compilation.
 - Test all four cursor arrows, including Shift+arrow selection, on the device.
+
+
+## New Hide menu
+- Added a Hide key immediately beside the language-switch key on the bottom row.
+- Hide opens a four-item toggle panel: suggestion words bar, first alphabet row, second alphabet row, and number row.
+- Each item independently shows or hides its corresponding keyboard section; each tap toggles the current state.
+- Visibility preferences are saved locally and restored when the keyboard is reopened. All four sections are visible by default for existing installations.
+- The first/second row toggles apply to the two upper alphabet rows in the standard letter layout; other keyboard pages remain unchanged.

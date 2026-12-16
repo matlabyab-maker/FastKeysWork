@@ -1,6 +1,13 @@
 FastKeysWork - Change and Requirements Ledger
 
 IMPLEMENTED IN SOURCE
+
+- Added Persian comma «،» immediately beside the period key on the bottom row.
+- Rebalanced the bottom row: Space is widened and placed near the center, punctuation follows it, and Enter is the rightmost key.
+- Removed the redundant bottom-row «۱۲۳» page-switch key and replaced it with «; long-pressing « offers the matching » character. The language-specific number row above the alphabet remains available.
+- Reordered cursor controls into adjacent horizontal pairs: left/right, then up/down.
+- Moved Shift one alphabet row higher, to the left edge of the second alphabet row.
+- Updated Ctrl shortcut event metadata for Undo (Ctrl+Z) and Redo (Ctrl+Y), including the Ctrl modifier state on the character key events.
 - Kept the user's 134 Persian/English default suggestion items, including complete phrases, punctuation, and emoji; duplicate entries are removed without overwriting previously saved custom suggestions.
 - Kept the two-row horizontally scrollable suggestion area. Each row is exactly 25dp high; suggestion text is one line and chip widths adapt to phrase length and configured suggestion font size, so the number of visible sections adapts to the available width.
 - Moved the number row directly above the alphabet rows. Persian mode displays Persian digits (۱۲۳۴۵۶۷۸۹۰); English mode displays English digits (1234567890).
@@ -20,7 +27,9 @@ NOT IMPLEMENTED
 - None of the requested source-level changes in this update are intentionally omitted.
 
 PARTIAL / NEEDS DEVICE TESTING
-- Confirm the precise visual position of the question mark to the right of Space on the target phone; Android layout direction and screen width can affect visual ordering.
+- Confirm the visual balance of the widened Space key near the center and the Enter key at the far right on the target phone; Android layout direction and screen width can affect visual ordering.
+- Confirm Undo/Redo behavior in several editor apps. Ctrl+Z and Ctrl+Y are sent with explicit Ctrl meta-state, but some apps do not expose undo/redo through keyboard shortcuts.
+- Confirm that « and its long-press » variant are comfortable to select on the target phone.
 - Confirm the Gboard-like row spacing on both Persian and English layouts on the target phone.
 - Confirm that the yellow press flash is visible at the user's selected keyboard scale and theme.
 - Confirm emoji insertion in multiple target apps. Emoji insertion uses InputConnection.commitText; rendering depends on the target app and Android font support.
@@ -30,7 +39,7 @@ PARTIAL / NEEDS DEVICE TESTING
 
 FILES CHANGED IN THIS UPDATE
 - app/src/main/java/com/fastkeyswork/FastKeysImeService.kt
-  Updated alphabet/number layout, Shift, key sizing, yellow touch feedback, bottom punctuation placement, period variants popup, symbol color shapes, and emoji folder icons.
+  Updated alphabet/number layout, Shift, key sizing, yellow touch feedback, bottom punctuation and Space/Enter placement, quotation mark variants, cursor-arrow order, Ctrl+Z/Ctrl+Y shortcuts, period variants popup, symbol color shapes, and emoji folder icons.
 - app/src/main/java/com/fastkeyswork/MainActivity.kt
   Updated the default text-size slider value to 20sp.
 - FastKeysWork_REQUIREMENTS.txt

@@ -170,7 +170,7 @@ class FastKeysImeService : InputMethodService() {
         root.addView(suggestionBox)
 
         val tools = row()
-        listOf("←", "↑", "↓", "→").forEach { arrow ->
+        listOf("←", "→", "↑", "↓").forEach { arrow ->
             key(tools, arrow, .62f, size = 23f,
                 longAction = { repeatArrow(arrow) }, action = { moveCursor(arrow) })
         }
@@ -203,13 +203,12 @@ class FastKeysImeService : InputMethodService() {
                 )
                 rows.forEachIndexed { index, chars ->
                     val r = row()
-                    if (index == 1) r.addView(View(this), LinearLayout.LayoutParams(0, dp(1f), .45f))
-                    if (index == 2) {
+                    if (index == 1) {
                         key(r, "⇧", 1.12f, blue, 23f) {
                             shifted = !shifted
                             refreshKeyboard()
                         }
-                        r.addView(View(this), LinearLayout.LayoutParams(0, dp(1f), .18f))
+                        r.addView(View(this), LinearLayout.LayoutParams(0, dp(1f), .45f))
                     }
                     chars.forEach { raw ->
                         val ch = if (english && !shifted) raw.lowercase() else raw
@@ -219,9 +218,7 @@ class FastKeysImeService : InputMethodService() {
                             if (english && shifted) { shifted = false; refreshKeyboard() }
                         }, variants = variants)
                     }
-                    if (index == 1) r.addView(View(this), LinearLayout.LayoutParams(0, dp(1f), .45f))
                     if (index == 2) {
-                        r.addView(View(this), LinearLayout.LayoutParams(0, dp(1f), .18f))
                         key(r, "⌫", 1.45f, red, 23f,
                             longAction = { deleteWord() }, action = { deleteOne() })
                     }
@@ -258,9 +255,8 @@ class FastKeysImeService : InputMethodService() {
         key(bottom, if (english) "EN" else "فا", .72f, blue, 12f) {
             english = !english; page = PAGE_LETTERS; refreshKeyboard()
         }
-        key(bottom, "۱۲۳", .72f, brown, 12f) {
-            page = if (page == PAGE_NUMBERS) PAGE_LETTERS else PAGE_NUMBERS; refreshKeyboard()
-        }
+        // Replace the redundant 123 switch with the opening quotation mark; long-press offers its pair.
+        key(bottom, "«", .72f, brown, 17f, variants = variantsFor("«", english)) { commit("«") }
         key(bottom, "#+=", .72f, brown, 11f) {
             page = if (page == PAGE_SYMBOLS) PAGE_LETTERS else PAGE_SYMBOLS; refreshKeyboard()
         }
@@ -270,16 +266,18 @@ class FastKeysImeService : InputMethodService() {
         key(bottom, "عربی", .72f, cream, 10f) {
             page = if (page == PAGE_ARABIC) PAGE_LETTERS else PAGE_ARABIC; refreshKeyboard()
         }
-        key(bottom, "Enter", 1.0f, blue, 13f) { sendEnter() }
-        key(bottom, "فاصله", 2.1f, cream, 14f) { commit(" ") }
+        key(bottom, "فاصله", 2.15f, cream, 14f) { commit(" ") }
+        key(bottom, "،", .58f, cream, 19f) { commit("،") }
         key(bottom, ".", .66f, cream, 20f, variants = variantsFor(".", english)) { commit(".") }
-        key(bottom, if (english) "?" else "؟", .72f, cream, 20f) { commit(if (english) "?" else "؟") }
+        key(bottom, if (english) "?" else "؟", .68f, cream, 20f) { commit(if (english) "?" else "؟") }
+        key(bottom, "Enter", 1.0f, blue, 13f) { sendEnter() }
         root.addView(bottom)
         return root
     }
 
     private fun variantsFor(ch: String, isEnglish: Boolean): List<String> {
         if (ch == ".") return listOf(":", ";", "…", "·", "•", "⋮", "۔", "｡", "。", "።", "׃")
+        if (ch == "«") return listOf("»")
         if (!isEnglish) return when (ch) {
             "ی" -> listOf("ئ", "ى", "ي")
             "ا" -> listOf("آ", "أ", "إ", "ٱ")
@@ -553,10 +551,12 @@ class FastKeysImeService : InputMethodService() {
     }
     private fun sendShortcut(code: Int) {
         val ic = currentInputConnection ?: return
-        ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_CTRL_LEFT))
-        ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code))
-        ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code))
-        ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_CTRL_LEFT))
+        val ctrl = android.view.KeyEvent.KEYCODE_CTRL_LEFT
+        val meta = android.view.KeyEvent.META_CTRL_ON
+        ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, ctrl))
+        ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code, 0, meta))
+        ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code, 0, meta))
+        ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, ctrl))
     }
     private fun sendEnter() {
         val ic = currentInputConnection ?: return

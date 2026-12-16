@@ -51,3 +51,6 @@ STRUCTURE
 - The true project root remains FastKeysWork/.
 - No extra wrapper directory or nested duplicate project folder was added.
 - Existing package name, application ID, manifest, Gradle files, and GitHub Actions workflow are preserved.
+
+
+Compile error fix (2026-12-16): sendShortcut now uses the six-argument KeyEvent constructor with uptime timestamps, action, keycode, repeat count, and meta state. Requires GitHub Actions assembleDebug verification.

@@ -553,10 +553,11 @@ class FastKeysImeService : InputMethodService() {
         val ic = currentInputConnection ?: return
         val ctrl = android.view.KeyEvent.KEYCODE_CTRL_LEFT
         val meta = android.view.KeyEvent.META_CTRL_ON
-        ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, ctrl))
-        ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code, 0, meta))
-        ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code, 0, meta))
-        ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, ctrl))
+        val eventTime = android.os.SystemClock.uptimeMillis()
+        ic.sendKeyEvent(android.view.KeyEvent(eventTime, eventTime, android.view.KeyEvent.ACTION_DOWN, ctrl, 0, meta))
+        ic.sendKeyEvent(android.view.KeyEvent(eventTime, eventTime, android.view.KeyEvent.ACTION_DOWN, code, 0, meta))
+        ic.sendKeyEvent(android.view.KeyEvent(eventTime, eventTime, android.view.KeyEvent.ACTION_UP, code, 0, meta))
+        ic.sendKeyEvent(android.view.KeyEvent(eventTime, eventTime, android.view.KeyEvent.ACTION_UP, ctrl, 0, 0))
     }
     private fun sendEnter() {
         val ic = currentInputConnection ?: return

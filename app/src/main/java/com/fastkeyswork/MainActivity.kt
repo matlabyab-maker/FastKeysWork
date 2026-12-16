@@ -34,7 +34,7 @@ class MainActivity : Activity() {
         root.addView(actionButton("انتخاب FastKeysWork") {
             (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
         })
-        addSlider(root, "اندازه متن", "textSize", 10, 36, 20)
+        addSlider(root, "اندازه متن", "textSize", 10, 60, 35)
         addSlider(root, "اندازه کیبورد", "keyboardScale", 10, 100, 100)
         root.addView(TextView(this).apply {
             text = "تنظیمات روی همین دستگاه ذخیره می‌شوند."
@@ -59,7 +59,7 @@ class MainActivity : Activity() {
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                 val v = progress + min
-                value.text = "$label: $v${if (key == "keyboardScale") "%" else "sp"}"
+                value.text = "$label: $v${if (key == "keyboardScale") "%" else "dp"}"
                 prefs.edit().putInt(key, v).apply()
             }
             override fun onStartTrackingTouch(sb: SeekBar?) {}

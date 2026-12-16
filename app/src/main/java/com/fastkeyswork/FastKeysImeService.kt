@@ -33,6 +33,7 @@ class FastKeysImeService : InputMethodService() {
     private var repeatTask: Runnable? = null
     private var suggestionsPopup: PopupWindow? = null
     private var hideMenuPopup: PopupWindow? = null
+    private var addSuggestionPopup: PopupWindow? = null
 
     companion object {
         private const val PAGE_LETTERS = 0
@@ -125,7 +126,7 @@ class FastKeysImeService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(224, 230, 240))
         }
-        val suggestionRows = listOf(row(), row())
+        val suggestionRows = listOf(row(), row()).onEach { it.layoutDirection = View.LAYOUT_DIRECTION_LTR }
         suggestionRows.forEachIndexed { rowIndex, contentRow ->
             val scroll = HorizontalScrollView(this).apply {
                 isHorizontalScrollBarEnabled = false
@@ -134,9 +135,15 @@ class FastKeysImeService : InputMethodService() {
             suggestionBox.addView(scroll, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(25f)))
         }
-        val suggestionFontSize = prefs().getInt("suggestionTextSize", 10).toFloat().coerceIn(8f, 14f)
+        val suggestionFontSize = prefs().getInt("suggestionTextSize", 12).toFloat().coerceIn(8f, 14f)
         val maxChipWidth = (resources.displayMetrics.widthPixels * .62f).toInt().coerceAtLeast(dp(90f))
-        suggestionItems.forEachIndexed { index, item ->
+        // Put complete phrases on the upper line, longest first from the left.
+        // Single words stay on the lower line; the user's saved items remain intact.
+        val orderedSuggestions = suggestionItems.sortedWith(
+            compareByDescending<String> { item -> item.any { ch -> ch.isWhitespace() } }
+                .thenByDescending { if (it.any(Char::isWhitespace)) it.length else 0 }
+        )
+        orderedSuggestions.forEachIndexed { index, item ->
             val calculatedChipWidth = (item.length * suggestionFontSize * .56f * resources.displayMetrics.density + dp(12f))
                 .toInt().coerceIn(dp(42f), maxChipWidth)
             val chip = TextView(this).apply {
@@ -168,7 +175,7 @@ class FastKeysImeService : InputMethodService() {
         }
         val addSuggestion = TextView(this).apply {
             text = "+"; gravity = Gravity.CENTER; this.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18f); setTextColor(navy)
-            setOnClickListener { addSuggestionDialog() }
+            setOnClickListener { addSuggestionDialog(this) }
         }
         suggestionRows[1].addView(addSuggestion, LinearLayout.LayoutParams(dp(34f), ViewGroup.LayoutParams.MATCH_PARENT))
         if (prefs().getBoolean("showSuggestionBar", true)) root.addView(suggestionBox)
@@ -230,7 +237,7 @@ class FastKeysImeService : InputMethodService() {
             isFillViewport = false
             addView(symbolStripRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
-        val defaultSymbolOrder = listOf("«", "»", "×", "÷", "-", "_", "=", "(", ")", "[", "]", "{", "}", "<", ">", "|", "✓", "!", "+", "°", "~")
+        val defaultSymbolOrder = listOf("«", "»", ",", "×", "÷", "-", "_", "=", "(", ")", "[", "]", "{", "}", "<", ">", "|", "✓", "!", "+", "°", "~")
         val savedOrder = try {
             val raw = prefs().getString("mainSymbolOrder", null)
             if (raw.isNullOrBlank()) emptyList() else {
@@ -239,8 +246,13 @@ class FastKeysImeService : InputMethodService() {
             }
         } catch (_: Exception) { emptyList() }
         val symbolLayoutV2 = prefs().getBoolean("symbolLayoutV2", false)
-        val symbolOrder = if (symbolLayoutV2) (savedOrder + defaultSymbolOrder).distinct().filter { it in defaultSymbolOrder }
-            else defaultSymbolOrder.also { prefs().edit().putBoolean("symbolLayoutV2", true).apply() }
+        val symbolOrder = (if (symbolLayoutV2) (savedOrder + defaultSymbolOrder).distinct().filter { it in defaultSymbolOrder }
+            else defaultSymbolOrder.also { prefs().edit().putBoolean("symbolLayoutV2", true).apply() })
+            .let { order ->
+                order.filterNot { it == "," }.toMutableList().apply {
+                    add((indexOf("»") + 1).coerceAtLeast(0), ",")
+                }
+            }
         fun saveSymbolOrder() {
             val arr = org.json.JSONArray()
             for (i in 0 until symbolStripRow.childCount) arr.put((symbolStripRow.getChildAt(i) as? Button)?.text?.toString().orEmpty())
@@ -248,7 +260,7 @@ class FastKeysImeService : InputMethodService() {
         }
         symbolOrder.forEach { symbol ->
             val symbolKey = key(symbolStripRow, symbol, weight = 1f, size = 18f, longAction = { repeatSymbol(symbol) }) { commit(symbol) }
-            symbolKey.layoutParams = (symbolKey.layoutParams as LinearLayout.LayoutParams).apply { width = dp(43f); weight = 0f }
+            symbolKey.layoutParams = (symbolKey.layoutParams as LinearLayout.LayoutParams).apply { width = dp(48f); weight = 0f }
             symbolKey.setOnTouchListener { view, event ->
                 val drawable = view.background as? GradientDrawable
                 when (event.action) {
@@ -262,7 +274,7 @@ class FastKeysImeService : InputMethodService() {
             }
         }
         if (prefs().getBoolean("showBracketSymbolsRow", true)) {
-            root.addView(symbolScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(26f)))
+            root.addView(symbolScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32f)))
         }
 
         // The number row sits directly above the alphabet and follows the active language.
@@ -366,13 +378,15 @@ class FastKeysImeService : InputMethodService() {
         val languageKey = key(bottom, if (english) "EN" else "فا", .92f, blue, 14f) {
             english = !english; page = PAGE_LETTERS; refreshKeyboard()
         }
-        key(bottom, "Hide", .72f, Color.rgb(215, 225, 242), 11f) {
-            showHideMenu(languageKey)
+        var hideAnchor: View = languageKey
+        hideAnchor = key(bottom, "Hide", .72f, Color.rgb(215, 225, 242), 11f) {
+            showHideMenu(hideAnchor)
         }
         if (page != PAGE_LETTERS) key(bottom, "⌫", .82f, red, 21f, longAction = { repeatDelete() }) { deleteOne() }
+        // The period is now on the opposite side of Space, as requested.
+        key(bottom, ".", .66f, cream, 20f, variants = variantsFor(".", english)) { commit(".") }
         key(bottom, "فاصله", 2.0f, cream, 14f) { commit(" ") }
         key(bottom, "،", .58f, cream, 19f) { commit("،") }
-        key(bottom, ".", .66f, cream, 20f, variants = variantsFor(".", english)) { commit(".") }
         key(bottom, if (english) "?" else "؟", .54f, cream, 20f) { commit(if (english) "?" else "؟") }
         key(bottom, "•", .52f, cream, 20f) { commit("•") }
         key(bottom, "Enter", 1.05f, blue, 16f) { sendEnter() }
@@ -424,7 +438,7 @@ class FastKeysImeService : InputMethodService() {
             elevation = dp(12f).toFloat()
             isOutsideTouchable = true
             setBackgroundDrawable(GradientDrawable().apply { setColor(Color.TRANSPARENT) })
-            showAsDropDown(anchor, -dp(70f), -dp(210f))
+            showAsDropDown(anchor, -dp(70f), -anchor.height - dp(230f))
         }
     }
 
@@ -542,25 +556,91 @@ class FastKeysImeService : InputMethodService() {
         }
     }
 
-    private fun addSuggestionDialog() {
-        val input = android.widget.EditText(this).apply { hint = "واژه یا جمله پیشنهادی" }
-        android.app.AlertDialog.Builder(this)
-            .setTitle("افزودن مورد پیشنهادی")
-            .setView(input)
-            .setPositiveButton("ذخیره") { _, _ ->
+    private fun addSuggestionDialog(anchor: View) {
+        // Use an anchored popup tied to the live IME window. Posting the show
+        // operation avoids attempting to attach a popup while the keyboard
+        // hierarchy is still being laid out, which can cause BadToken crashes.
+        addSuggestionPopup?.dismiss()
+
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10f), dp(10f), dp(10f), dp(10f))
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(12f).toFloat()
+                setStroke(dp(1f), Color.LTGRAY)
+            }
+        }
+        val input = android.widget.EditText(this).apply {
+            hint = "واژه یا جمله پیشنهادی"
+            textSize = 16f
+            setSingleLine(true)
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+            setPadding(dp(8f), dp(7f), dp(8f), dp(7f))
+        }
+        panel.addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52f)))
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+        }
+        val cancel = Button(this).apply {
+            text = "انصراف"
+            isAllCaps = false
+            setOnClickListener { addSuggestionPopup?.dismiss() }
+        }
+        val save = Button(this).apply {
+            text = "ذخیره"
+            isAllCaps = false
+            setOnClickListener {
                 val value = input.text.toString().trim()
                 if (value.isNotEmpty()) {
                     val items = readSuggestionItems().toMutableList()
                     if (!items.contains(value)) items.add(value)
                     saveSuggestionItems(items)
+                    addSuggestionPopup?.dismiss()
                     refreshKeyboard()
+                } else {
+                    input.error = "ابتدا یک واژه یا جمله بنویسید"
                 }
             }
-            .setNegativeButton("انصراف", null)
-            .create().apply {
-                window?.setType(android.view.WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG)
-                show()
+        }
+        actions.addView(cancel)
+        actions.addView(save)
+        panel.addView(actions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50f)))
+
+        val popup = PopupWindow(
+            panel,
+            (resources.displayMetrics.widthPixels - dp(24f)).coerceAtLeast(dp(220f)),
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            true
+        ).apply {
+            elevation = dp(12f).toFloat()
+            isOutsideTouchable = true
+            setBackgroundDrawable(GradientDrawable().apply { setColor(Color.TRANSPARENT) })
+            inputMethodMode = PopupWindow.INPUT_METHOD_NEEDED
+            softInputMode = android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            setOnDismissListener {
+                if (addSuggestionPopup === this) addSuggestionPopup = null
             }
+        }
+        addSuggestionPopup = popup
+
+        anchor.post {
+            if (addSuggestionPopup !== popup || !anchor.isAttachedToWindow || anchor.windowToken == null) {
+                popup.dismiss()
+                return@post
+            }
+            try {
+                popup.showAsDropDown(anchor, -dp(90f), -anchor.height - dp(120f))
+                input.requestFocus()
+            } catch (_: android.view.WindowManager.BadTokenException) {
+                popup.dismiss()
+                Toast.makeText(this, "پنجره افزودن پیشنهاد باز نشد؛ دوباره تلاش کنید.", Toast.LENGTH_SHORT).show()
+            } catch (_: IllegalStateException) {
+                popup.dismiss()
+            }
+        }
     }
 
     private fun readSuggestionItems(): List<String> {
@@ -812,6 +892,8 @@ class FastKeysImeService : InputMethodService() {
     override fun onFinishInputView(finishingInput: Boolean) {
         stopRepeat()
         suggestionsPopup?.dismiss()
+        addSuggestionPopup?.dismiss()
+        hideMenuPopup?.dismiss()
         super.onFinishInputView(finishingInput)
     }
 }

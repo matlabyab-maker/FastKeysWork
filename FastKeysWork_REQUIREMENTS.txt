@@ -195,3 +195,51 @@ NEEDS VERIFICATION
 درخواست جدید — بزرگ‌کردن متن کلیدهای شماره (2026-12-17)
 انجام‌شده در کد: اندازه متن ارقام ردیف شماره‌ها از ۱۹ به ۳۸ افزایش یافت (دو برابر). اندازه متن سایر کلیدها و تنظیم کلی اندازه متن تغییر نکرد.
 نیازمند آزمایش روی گوشی: بررسی جاگیری ارقام در عرض صفحه و خوانایی/عدم برخورد متن کلیدها؛ در صورت نیاز می‌توان اندازه را متناسب با اندازه صفحه تنظیم کرد. کامپایل Gradle در این محیط اجرا نشده است.
+
+
+به‌روزرسانی تکمیلی — 2026-12-17 (ادامه)
+
+انجام‌شده در سورس:
+- مسیر افزودن پیشنهاد با دکمه + از AlertDialog جداشده به PopupWindow متصل به خود دکمه تغییر کرد تا پنجره از توکن پنجره معتبر کیبورد استفاده کند و مسیر قبلیِ عامل احتمالی کرش حذف شود.
+- پنجره افزودن واژه/جمله بالای دکمه + باز می‌شود؛ ذخیره، جلوگیری از مورد خالی و جلوگیری از تکرار حفظ شده است.
+- جمله‌های چندکلمه‌ای به ردیف بالایی منتقل و از طولانی به کوتاه، از چپ به راست مرتب می‌شوند؛ واژه‌های تکی در ردیف پایین باقی می‌مانند.
+- ارتفاع ردیف نمادهای ثابت از ۲۶ به ۳۲dp و عرض کلیدهای آن از ۴۳ به ۴۸dp افزایش یافت.
+- کامای انگلیسی «,» به ردیف نمادهای بالا اضافه شد و کنار «» قرار می‌گیرد؛ برای نصب‌های دارای ترتیب نماد سفارشی نیز جایگاه آن اصلاح می‌شود.
+- کلید نقطه «.» به سمت دیگر کلید فاصله منتقل شد.
+- پنجره Hide اکنون به خود کلید Hide متصل می‌شود و با جابه‌جایی عمودی بالای آن باز می‌شود.
+- اندازه پیش‌فرض متن پیشنهادها به ۱۲sp افزایش یافت.
+- Popup افزودن پیشنهاد هنگام بسته‌شدن صفحه‌کلید نیز بسته می‌شود.
+
+نیازمند تکمیل / تأیید:
+- پیشنهادهای ردیف پایین هنوز از هوش مصنوعی دریافت نمی‌شوند؛ فعلاً واژه‌های ذخیره‌شده نمایش داده می‌شوند. برای اتصال ایمن و رایگان به Cloudflare Worker پروژه InWorking باید قرارداد ورودی/خروجی Worker برای پیشنهاد کوتاه مشخص و تأیید شود. تا پیش از آن، هیچ درخواست شبکه‌ای یا مصرف AI به‌صورت پنهانی اضافه نشده است.
+- کرش دکمه +، محل پنجره‌ها و اندازه ردیف نمادها باید روی گوشی آزمایش شوند.
+- کامپایل assembleDebug در این محیط اجرا نشده است؛ Gradle در محیط حاضر نصب نیست.
+
+فایل‌های تغییرکرده در این نوبت:
+- app/src/main/java/com/fastkeyswork/FastKeysImeService.kt
+- FastKeysWork_REQUIREMENTS.txt
+- README_FA.md
+
+
+USER REQUEST UPDATE (2026-12-17, continued)
+IMPLEMENTED IN SOURCE
+- Hardened the suggestion-row + popup: opening is posted until the key is attached to the live keyboard window; invalid/stale window tokens are checked before display.
+- Added guarded handling for Android popup-window attachment failures, with a short Persian retry message instead of an application crash.
+- Popup references are cleared on dismissal, and the Add Suggestion, Hide, and character-variant popups are dismissed when the keyboard input view finishes.
+- Preserved the existing symbol row sizing (32dp row height, 48dp symbol touch targets) and the requested left-to-right, longest-first phrase ordering.
+- Preserved the period key on the opposite side of Space and all existing saved suggestions.
+
+NOT IMPLEMENTED / WAITING FOR APPROVAL OR TEST
+- The lower suggestion row is not yet connected to AI. It still displays the user's saved single-word suggestions. The Cloudflare model test for @cf/zai-org/glm-4.7-flash must be completed and its output reviewed before adding the Worker client/route.
+- No Cloudflare Worker code was changed, no deployment was performed, and no paid service, API key, or billing fallback was added.
+- AI suggestions must fall back to local behavior when the free quota is exhausted or the device is offline.
+
+NEEDS DEVICE TESTING
+- Tap + repeatedly and verify that the add-suggestion popup opens without crashing; save a new phrase and confirm it persists after closing/reopening the keyboard.
+- Verify popup dismissal when switching apps or closing the keyboard.
+- Reconfirm 48dp symbol touch targets, 32dp symbol-row height, phrase ordering, and period/space placement.
+- Run GitHub Actions or Gradle :app:assembleDebug and install the APK. No successful build or device test is claimed by this delivery.
+
+FILES CHANGED IN THIS UPDATE
+- app/src/main/java/com/fastkeyswork/FastKeysImeService.kt
+- FastKeysWork_REQUIREMENTS.txt

@@ -91,3 +91,39 @@ PARTIAL / NEEDS DEVICE TESTING
 - Verify enlarged diacritics fit at the selected keyboard scale.
 - Confirm phrase/single-word row assignment.
 - Run GitHub Actions / Gradle :app:assembleDebug and install the APK; no build was run here.
+
+
+USER REQUEST UPDATE (2026-12-16)
+IMPLEMENTED IN SOURCE
+- The Shift key now supports long-press as well as normal tap.
+- Normal tap keeps the existing one-shot behavior: the next English letter is uppercase, then Shift resets.
+- Holding Shift toggles Caps Lock. While enabled, all following English letters remain uppercase until Shift is held again to turn Caps Lock off.
+- The Shift key shows «⇧●» and a warm highlighted background while Caps Lock is active.
+- A Persian toast confirms Caps Lock activation/deactivation.
+
+NEEDS DEVICE TESTING
+- Test a short Shift tap, one uppercase letter, then automatic reset.
+- Hold Shift to enable Caps Lock; type several letters and verify all remain uppercase.
+- Hold Shift again to disable Caps Lock and verify lowercase returns.
+- Verify long-press is detected reliably on the target device.
+- Gradle/GitHub Actions build has not yet been run in this environment.
+
+USER REQUEST UPDATE (2026-12-16, Setup-row controls and bullet placement)
+IMPLEMENTED IN SOURCE
+- Moved the Emoji page selector (😀), Symbols page selector (#+=), and Arabic diacritics page selector (اعراب) into the top tools row beside Setup.
+- Removed the Emoji and Symbols page-selector buttons from the bottom typing row to avoid duplicated controls.
+- Removed the separate Arabic/diacritics selector from the symbol strip; the single «اعراب» control in the Setup row opens the diacritics page. No separate «عربی» key is added.
+- Moved the standalone bullet «•» key to the bottom row immediately to the left of Enter, and removed it from the reorderable symbol strip (including previously saved symbol orders).
+- Kept the four cursor-arrow keys' original width, height, and text size unchanged by retaining the original toolbar width proportions; the expanded tools row is horizontally scrollable to expose the new controls on narrow screens.
+- Emoji-page character keys retain direct InputConnection.commitText insertion and now use a white key background for clearer visual distinction.
+
+PARTIAL / NEEDS DEVICE TESTING
+- Verify the Emoji selector opens the Emoji page and individual emoji keys insert into messaging, browser, and document text fields. Emoji display still depends on the target app and Android font support.
+- Verify the Symbols selector opens the symbols page and «اعراب» opens the diacritics page.
+- Verify «•» is immediately left of Enter and inserts a bullet.
+- Confirm the top tools row remains usable on the target phone at the selected keyboard scale; the four arrow keys were not resized in source.
+- Run GitHub Actions / Gradle :app:assembleDebug and install the APK. Build/device testing has not been run in this environment.
+
+FILES CHANGED IN THIS UPDATE
+- app/src/main/java/com/fastkeyswork/FastKeysImeService.kt
+- FastKeysWork_REQUIREMENTS.txt

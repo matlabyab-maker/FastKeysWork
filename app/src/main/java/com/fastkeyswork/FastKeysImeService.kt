@@ -21,6 +21,7 @@ import android.widget.Toast
 class FastKeysImeService : InputMethodService() {
     private var english = false
     private var shifted = false
+    private var capsLocked = false
     private var selectionMode = false
     private var page = PAGE_LETTERS
     private val navy = Color.rgb(16, 43, 101)
@@ -186,10 +187,38 @@ class FastKeysImeService : InputMethodService() {
             Toast.makeText(this, if (selectionMode) "انتخاب با فلش‌ها فعال شد" else "انتخاب با فلش‌ها غیرفعال شد", Toast.LENGTH_SHORT).show()
             refreshKeyboard()
         }
+        // Page selectors are grouped beside Setup instead of occupying the typing row.
+        key(tools, "😀", .62f, size = 17f, action = {
+            page = if (page == PAGE_EMOJI) PAGE_LETTERS else PAGE_EMOJI
+            refreshKeyboard()
+        })
+        key(tools, "#+=", .62f, size = 11f) {
+            page = if (page == PAGE_SYMBOLS) PAGE_LETTERS else PAGE_SYMBOLS
+            refreshKeyboard()
+        }
+        key(tools, "اعراب", .78f, size = 11f) {
+            page = if (page == PAGE_ARABIC) PAGE_LETTERS else PAGE_ARABIC
+            refreshKeyboard()
+        }
         key(tools, "Setup", .82f, size = 12f) {
             startActivity(android.content.Intent(this, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         }
-        root.addView(tools)
+        // Keep the original tool-key widths (especially the four arrows) and scroll
+        // horizontally to reach the added page controls on narrow screens.
+        val originalToolsWeight = 7.82f // total weight before adding the three page selectors
+        for (i in 0 until tools.childCount) {
+            val child = tools.getChildAt(i)
+            val params = child.layoutParams as LinearLayout.LayoutParams
+            params.width = (resources.displayMetrics.widthPixels * params.weight / originalToolsWeight).toInt().coerceAtLeast(dp(24f))
+            params.weight = 0f
+            child.layoutParams = params
+        }
+        val toolsScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            isFillViewport = false
+            addView(tools, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+        root.addView(toolsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52f)))
 
         // Reorderable symbol row: hold a key for 3 seconds, then drag it to a new position.
         val symbolStripRow = row().apply { layoutDirection = View.LAYOUT_DIRECTION_LTR }
@@ -198,7 +227,7 @@ class FastKeysImeService : InputMethodService() {
             isFillViewport = false
             addView(symbolStripRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
-        val defaultSymbolOrder = listOf("🟫", "|", "×", "÷", "✓", "!", "+", "=", "[", "]", "°", "•", "-", "_", "}", "{", "<", ">", "~")
+        val defaultSymbolOrder = listOf("🟫", "|", "×", "÷", "✓", "!", "+", "=", "[", "]", "°", "-", "_", "}", "{", "<", ">", "~")
         val savedOrder = try {
             val raw = prefs().getString("mainSymbolOrder", null)
             if (raw.isNullOrBlank()) emptyList() else {
@@ -244,10 +273,6 @@ class FastKeysImeService : InputMethodService() {
                 }
             }
         }
-        key(symbolStripRow, "اعراب", weight = 1f, size = 12f) {
-            page = if (page == PAGE_ARABIC) PAGE_LETTERS else PAGE_ARABIC
-            refreshKeyboard()
-        }.layoutParams = LinearLayout.LayoutParams(dp(58f), dp(50f)).apply { setMargins(dp(1f), dp(1f), dp(1f), dp(1f)) }
         root.addView(symbolScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52f)))
 
         // The number row sits directly above the alphabet and follows the active language.
@@ -270,18 +295,41 @@ class FastKeysImeService : InputMethodService() {
                 rows.forEachIndexed { index, chars ->
                     val r = row()
                     if (index == 1) {
-                        key(r, "⇧", 1.12f, blue, 23f) {
-                            shifted = !shifted
-                            refreshKeyboard()
-                        }
+                        key(
+                            parent = r,
+                            label = if (capsLocked) "⇧●" else "⇧",
+                            weight = 1.12f,
+                            bg = if (capsLocked) Color.rgb(255, 220, 120) else blue,
+                            size = 23f,
+                            longAction = {
+                                // Long-press toggles Caps Lock: all following English letters stay uppercase.
+                                capsLocked = !capsLocked
+                                shifted = false
+                                Toast.makeText(
+                                    this,
+                                    if (capsLocked) "حروف بزرگ ثابت فعال شد" else "حروف بزرگ ثابت غیرفعال شد",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                refreshKeyboard()
+                            },
+                            action = {
+                                // A normal tap enables one uppercase letter; long-press enables Caps Lock.
+                                shifted = !shifted
+                                refreshKeyboard()
+                            }
+                        )
                         r.addView(View(this), LinearLayout.LayoutParams(0, dp(1f), .45f))
                     }
                     chars.forEach { raw ->
-                        val ch = if (english && !shifted) raw.lowercase() else raw
+                        val upperMode = shifted || capsLocked
+                        val ch = if (english && !upperMode) raw.lowercase() else raw
                         val variants = variantsFor(ch, english)
                         key(r, ch, action = {
-                            commit(if (english && shifted) ch.uppercase() else ch)
-                            if (english && shifted) { shifted = false; refreshKeyboard() }
+                            commit(if (english && (shifted || capsLocked)) ch.uppercase() else ch)
+                            if (english && shifted && !capsLocked) {
+                                shifted = false
+                                refreshKeyboard()
+                            }
                         }, variants = variants)
                     }
                     if (index == 2) {
@@ -305,7 +353,9 @@ class FastKeysImeService : InputMethodService() {
             PAGE_EMOJI -> {
                 val emojis = "😀 😃 😄 😁 😂 🥰 😍 😘 😊 😉 🙂 🙃 😎 🤔 😴 😭 😡 👍 👎 👏 🙏 💪 ❤️ 🧡 💛 💚 💙 💜 🤍 🖤 💔 💯 🔥 ⭐ 🌙 ☀️ 🌈 ☔ ⚽ 🏀 🎾 🎮 🎵 🎉 🎁 🚗 ✈️ 🚀 🏠 📁 📂 🗂️ 🗃️ 🗄️ 📄 📂 🐱 🐶 🐼 🦁 🐸 🐦 🐟 🌹 🌷 🌳 🍎 🍊 🍕 🍔 🍰 ☕ 🥛".split(" ")
                 emojis.chunked(8).forEach { chunk ->
-                    val r = row(); chunk.forEach { emoji -> key(r, emoji, size = 18f) { commit(emoji) } }
+                    val r = row(); chunk.forEach { emoji ->
+                        key(r, emoji, size = 18f, bg = Color.WHITE, action = { commit(emoji) })
+                    }
                     repeat(8 - chunk.size) { key(r, "", action = {}) }; root.addView(r)
                 }
             }
@@ -327,17 +377,12 @@ class FastKeysImeService : InputMethodService() {
         }
         // Replace the redundant 123 switch with the opening quotation mark; long-press offers its pair.
         key(bottom, "«", .72f, brown, 17f, variants = variantsFor("«", english)) { commit("«") }
-        key(bottom, "#+=", .72f, brown, 11f) {
-            page = if (page == PAGE_SYMBOLS) PAGE_LETTERS else PAGE_SYMBOLS; refreshKeyboard()
-        }
-        key(bottom, "😀", .72f, cream, 16f) {
-            page = if (page == PAGE_EMOJI) PAGE_LETTERS else PAGE_EMOJI; refreshKeyboard()
-        }
         if (page != PAGE_LETTERS) key(bottom, "⌫", .82f, red, 21f, longAction = { deleteWord() }) { deleteOne() }
         key(bottom, "فاصله", 2.15f, cream, 14f) { commit(" ") }
         key(bottom, "،", .58f, cream, 19f) { commit("،") }
         key(bottom, ".", .66f, cream, 20f, variants = variantsFor(".", english)) { commit(".") }
         key(bottom, if (english) "?" else "؟", .68f, cream, 20f) { commit(if (english) "?" else "؟") }
+        key(bottom, "•", .62f, cream, 20f) { commit("•") }
         key(bottom, "Enter", 1.45f, blue, 16f) { sendEnter() }
         root.addView(bottom)
         return root

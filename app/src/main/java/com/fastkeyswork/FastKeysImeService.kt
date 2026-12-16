@@ -134,12 +134,15 @@ class FastKeysImeService : InputMethodService() {
     private fun menu(id: Int) { currentInputConnection?.performContextMenuAction(id) }
     private fun sendShortcut(code: Int) {
         val ic = currentInputConnection ?: return
-        ic.sendKeyEvent(android.view.KeyEvent(
-            android.view.KeyEvent.ACTION_DOWN, code, 0, android.view.KeyEvent.META_CTRL_ON
-        ))
-        ic.sendKeyEvent(android.view.KeyEvent(
-            android.view.KeyEvent.ACTION_UP, code, 0, android.view.KeyEvent.META_CTRL_ON
-        ))
+        fun send(action: Int, keyCode: Int) {
+            ic.sendKeyEvent(android.view.KeyEvent(action, keyCode))
+        }
+
+        // Send Ctrl and the requested letter as separate key events.
+        send(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_CTRL_LEFT)
+        send(android.view.KeyEvent.ACTION_DOWN, code)
+        send(android.view.KeyEvent.ACTION_UP, code)
+        send(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_CTRL_LEFT)
     }
     private fun moveCursor(a: String) {
         val key = when (a) { "←" -> android.view.KeyEvent.KEYCODE_DPAD_LEFT; "→" -> android.view.KeyEvent.KEYCODE_DPAD_RIGHT; "↑" -> android.view.KeyEvent.KEYCODE_DPAD_UP; else -> android.view.KeyEvent.KEYCODE_DPAD_DOWN }

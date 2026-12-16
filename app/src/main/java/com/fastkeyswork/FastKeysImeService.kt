@@ -21,6 +21,7 @@ import android.widget.Toast
 class FastKeysImeService : InputMethodService() {
     private var english = false
     private var shifted = false
+    private var selectionMode = false
     private var page = PAGE_LETTERS
     private val navy = Color.rgb(16, 43, 101)
     private val cream = Color.rgb(255, 244, 185)
@@ -61,13 +62,13 @@ class FastKeysImeService : InputMethodService() {
         fun key(
             parent: LinearLayout, label: String, weight: Float = 1f, bg: Int = cream,
             size: Float = textSize, longAction: (() -> Unit)? = null,
-            variants: List<String> = emptyList(), action: (() -> Unit)? = null
+            variants: List<String> = emptyList(), textColor: Int = navy, action: (() -> Unit)? = null
         ): Button {
             val b = Button(this).apply {
                 text = label
-                setTextColor(navy)
+                setTextColor(textColor)
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,
-                    (size * scale.coerceAtLeast(.45f)).coerceIn(8f, 30f))
+                    (size * scale.coerceAtLeast(.45f)).coerceIn(8f, 64f))
                 typeface = Typeface.DEFAULT_BOLD
                 isAllCaps = false
                 minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0
@@ -157,7 +158,8 @@ class FastKeysImeService : InputMethodService() {
                     refreshKeyboard(); true
                 }
             }
-            suggestionRows[index % 2].addView(chip, LinearLayout.LayoutParams(
+            val destinationRow = if (item.any { it.isWhitespace() }) suggestionRows[0] else suggestionRows[1]
+            destinationRow.addView(chip, LinearLayout.LayoutParams(
                 calculatedChipWidth, ViewGroup.LayoutParams.MATCH_PARENT).apply {
                 setMargins(dp(1f), dp(1f), dp(1f), dp(1f))
             })
@@ -179,43 +181,79 @@ class FastKeysImeService : InputMethodService() {
         key(tools, "Copy", .76f, size = 12f) { editAction(android.R.id.copy, android.view.KeyEvent.KEYCODE_C) }
         key(tools, "Paste", .76f, size = 12f) { editAction(android.R.id.paste, android.view.KeyEvent.KEYCODE_V) }
         key(tools, "All", .66f, size = 12f) { editAction(android.R.id.selectAll, android.view.KeyEvent.KEYCODE_A) }
+        key(tools, if (selectionMode) "Select✓" else "Select", .82f, size = 11f) {
+            selectionMode = !selectionMode
+            Toast.makeText(this, if (selectionMode) "انتخاب با فلش‌ها فعال شد" else "انتخاب با فلش‌ها غیرفعال شد", Toast.LENGTH_SHORT).show()
+            refreshKeyboard()
+        }
         key(tools, "Setup", .82f, size = 12f) {
             startActivity(android.content.Intent(this, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         root.addView(tools)
 
-        // A dedicated horizontally scrollable symbol row directly below the four cursor arrows.
-        // Fixed-width keys keep every requested symbol reachable on narrow phone screens.
-        val symbolStripRow = row()
+        // Reorderable symbol row: hold a key for 3 seconds, then drag it to a new position.
+        val symbolStripRow = row().apply { layoutDirection = View.LAYOUT_DIRECTION_LTR }
         val symbolScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             isFillViewport = false
             addView(symbolStripRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
-        val requestedSymbols = listOf("}", "{", "]", "[", "<", ">", "!", "✓", "~", "•", "°", "÷", "×", "=", "|", "🟫", "-", "_", "+")
-        requestedSymbols.forEach { symbol ->
+        val defaultSymbolOrder = listOf("🟫", "|", "×", "÷", "✓", "!", "+", "=", "[", "]", "°", "•", "-", "_", "}", "{", "<", ">", "~")
+        val savedOrder = try {
+            val raw = prefs().getString("mainSymbolOrder", null)
+            if (raw.isNullOrBlank()) emptyList() else {
+                val arr = org.json.JSONArray(raw)
+                (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+            }
+        } catch (_: Exception) { emptyList() }
+        val symbolOrder = (savedOrder + defaultSymbolOrder).distinct().filter { it in defaultSymbolOrder }
+        fun saveSymbolOrder() {
+            val arr = org.json.JSONArray()
+            for (i in 0 until symbolStripRow.childCount) arr.put((symbolStripRow.getChildAt(i) as? Button)?.text?.toString().orEmpty())
+            prefs().edit().putString("mainSymbolOrder", arr.toString()).apply()
+        }
+        symbolOrder.forEach { symbol ->
             val symbolKey = key(symbolStripRow, symbol, weight = 1f, size = 18f) { commit(symbol) }
-            symbolKey.layoutParams = (symbolKey.layoutParams as LinearLayout.LayoutParams).apply {
-                width = dp(43f)
-                weight = 0f
+            symbolKey.layoutParams = (symbolKey.layoutParams as LinearLayout.LayoutParams).apply { width = dp(43f); weight = 0f }
+            var holdStarted = false
+            var longHold: Runnable? = null
+            symbolKey.setOnTouchListener { view, event ->
+                val drawable = view.background as? GradientDrawable
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        holdStarted = false; drawable?.setColor(Color.rgb(255, 255, 150))
+                        longHold = Runnable { holdStarted = true; Toast.makeText(this, "حالت جابجایی فعال شد؛ کلید را بکشید", Toast.LENGTH_SHORT).show() }
+                            .also { handler.postDelayed(it, 3000) }
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> true
+                    MotionEvent.ACTION_UP -> {
+                        longHold?.let { handler.removeCallbacks(it) }; drawable?.setColor(cream)
+                        if (holdStarted) {
+                            val location = IntArray(2); symbolStripRow.getLocationOnScreen(location)
+                            val targetX = (event.rawX - location[0]).toInt().coerceIn(0, symbolStripRow.width)
+                            var target = symbolStripRow.childCount - 1
+                            for (i in 0 until symbolStripRow.childCount) if (targetX < symbolStripRow.getChildAt(i).let { it.left + it.width / 2 }) { target = i; break }
+                            val from = symbolStripRow.indexOfChild(view)
+                            if (from >= 0 && from != target) { symbolStripRow.removeView(view); symbolStripRow.addView(view, target); saveSymbolOrder() }
+                        } else commit(symbol)
+                        true
+                    }
+                    MotionEvent.ACTION_CANCEL -> { longHold?.let { handler.removeCallbacks(it) }; drawable?.setColor(cream); true }
+                    else -> true
+                }
             }
         }
-        val diacriticsKey = key(symbolStripRow, "اعراب", weight = 1f, size = 12f) {
+        key(symbolStripRow, "اعراب", weight = 1f, size = 12f) {
             page = if (page == PAGE_ARABIC) PAGE_LETTERS else PAGE_ARABIC
             refreshKeyboard()
-        }
-        diacriticsKey.layoutParams = (diacriticsKey.layoutParams as LinearLayout.LayoutParams).apply {
-            width = dp(58f)
-            weight = 0f
-        }
-        root.addView(symbolScroll, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(52f)
-        ))
+        }.layoutParams = LinearLayout.LayoutParams(dp(58f), dp(50f)).apply { setMargins(dp(1f), dp(1f), dp(1f), dp(1f)) }
+        root.addView(symbolScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52f)))
 
         // The number row sits directly above the alphabet and follows the active language.
         val numberRow = row()
         val digits = if (english) "1234567890" else "۱۲۳۴۵۶۷۸۹۰"
-        digits.forEach { c -> key(numberRow, c.toString(), bg = brown, size = 19f) { commit(c.toString()) } }
+        digits.forEach { c -> key(numberRow, c.toString(), bg = brown, textColor = Color.YELLOW, size = 19f) { commit(c.toString()) } }
         root.addView(numberRow)
 
         when (page) {
@@ -274,13 +312,17 @@ class FastKeysImeService : InputMethodService() {
             PAGE_ARABIC -> {
                 val marks = "َ ِ ُ ّ ْ ً ٍ ٌ أ إ آ ؤ ئ ة"
                 marks.split(" ").chunked(7).forEach { chunk ->
-                    val r = row(); chunk.forEach { mark -> key(r, mark, size = 16f) { commit(mark) } }; root.addView(r)
+                    val r = row(); chunk.forEach { mark ->
+                        val markKey = key(r, mark, size = 64f) { commit(mark) }
+                        markKey.layoutParams = (markKey.layoutParams as LinearLayout.LayoutParams).apply { height = dp(76f) }
+                    }
+                    root.addView(r)
                 }
             }
         }
 
         val bottom = row()
-        key(bottom, if (english) "EN" else "فا", .72f, blue, 12f) {
+        key(bottom, if (english) "EN" else "فا", .92f, blue, 14f) {
             english = !english; page = PAGE_LETTERS; refreshKeyboard()
         }
         // Replace the redundant 123 switch with the opening quotation mark; long-press offers its pair.
@@ -291,20 +333,18 @@ class FastKeysImeService : InputMethodService() {
         key(bottom, "😀", .72f, cream, 16f) {
             page = if (page == PAGE_EMOJI) PAGE_LETTERS else PAGE_EMOJI; refreshKeyboard()
         }
-        key(bottom, "عربی", .72f, cream, 10f) {
-            page = if (page == PAGE_ARABIC) PAGE_LETTERS else PAGE_ARABIC; refreshKeyboard()
-        }
+        if (page != PAGE_LETTERS) key(bottom, "⌫", .82f, red, 21f, longAction = { deleteWord() }) { deleteOne() }
         key(bottom, "فاصله", 2.15f, cream, 14f) { commit(" ") }
         key(bottom, "،", .58f, cream, 19f) { commit("،") }
         key(bottom, ".", .66f, cream, 20f, variants = variantsFor(".", english)) { commit(".") }
         key(bottom, if (english) "?" else "؟", .68f, cream, 20f) { commit(if (english) "?" else "؟") }
-        key(bottom, "Enter", 1.0f, blue, 13f) { sendEnter() }
+        key(bottom, "Enter", 1.45f, blue, 16f) { sendEnter() }
         root.addView(bottom)
         return root
     }
 
     private fun variantsFor(ch: String, isEnglish: Boolean): List<String> {
-        if (ch == ".") return listOf(":", ";", "…", "·", "•", "⋮", "۔", "｡", "。", "።", "׃")
+        if (ch == ".") return listOf(":", ";", "…", "⋮", "۔", "｡", "。", "።", "׃")
         if (ch == "«") return listOf("»")
         if (!isEnglish) return when (ch) {
             "ی" -> listOf("ئ", "ى", "ي")
@@ -343,7 +383,14 @@ class FastKeysImeService : InputMethodService() {
                 setStroke(dp(1f), Color.LTGRAY)
             }
         }
-        variants.forEach { variant ->
+        val popupDelete = TextView(this).apply {
+            text = "⌫"; gravity = Gravity.CENTER; includeFontPadding = false
+            setTextColor(Color.WHITE); setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 25f)
+            background = GradientDrawable().apply { setColor(red); cornerRadius = dp(7f).toFloat() }
+            setOnClickListener { deleteOne(); suggestionsPopup?.dismiss() }
+        }
+        strip.addView(popupDelete, LinearLayout.LayoutParams(dp(58f), dp(60f)).apply { setMargins(dp(2f), 0, dp(2f), 0) })
+        variants.distinct().forEach { variant ->
             val button = TextView(this).apply {
                 text = variant
                 gravity = Gravity.CENTER
@@ -570,8 +617,21 @@ class FastKeysImeService : InputMethodService() {
         connection.commitText(s, 1)
         connection.endBatchEdit()
     }
-    private fun deleteOne() { currentInputConnection?.deleteSurroundingText(1, 0) }
-    private fun deleteWord() { currentInputConnection?.deleteSurroundingText(30, 0) }
+    private fun deleteOne() {
+        val ic = currentInputConnection ?: return
+        val selected = ic.getSelectedText(0)
+        if (!selected.isNullOrEmpty()) ic.commitText("", 1)
+        else {
+            val before = ic.getTextBeforeCursor(2, 0)?.toString().orEmpty()
+            val count = if (before.length >= 2 && Character.isLowSurrogate(before.last()) && Character.isHighSurrogate(before[before.length - 2])) 2 else 1
+            ic.deleteSurroundingText(count, 0)
+        }
+    }
+    private fun deleteWord() {
+        val ic = currentInputConnection ?: return
+        val selected = ic.getSelectedText(0)
+        if (!selected.isNullOrEmpty()) ic.commitText("", 1) else ic.deleteSurroundingText(30, 0)
+    }
 
     private fun editAction(actionId: Int, fallbackKey: Int) {
         val ic = currentInputConnection ?: return
@@ -606,8 +666,9 @@ class FastKeysImeService : InputMethodService() {
             else -> android.view.KeyEvent.KEYCODE_DPAD_DOWN
         }
         val ic = currentInputConnection ?: return
-        ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code))
-        ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code))
+        val meta = if (selectionMode) android.view.KeyEvent.META_SHIFT_ON else 0
+        ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code, 0, meta))
+        ic.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code, 0, meta))
     }
     private fun repeatArrow(direction: String) {
         stopRepeat()

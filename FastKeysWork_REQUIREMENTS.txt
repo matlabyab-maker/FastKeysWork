@@ -68,3 +68,26 @@ PARTIAL / NEEDS DEVICE TESTING
 - Verify the new symbol row's height, horizontal scrolling, and touch targets on the target phone.
 - Verify the «اعراب» key opens the diacritics page and that each symbol inserts correctly in Persian and English text fields.
 - Run GitHub Actions / Gradle :app:assembleDebug; no Android SDK/Gradle build was run in this environment.
+
+
+USER REQUEST UPDATE (2026-12-16, follow-up)
+IMPLEMENTED IN SOURCE
+- Number-row labels now use yellow text.
+- Reordered the main symbol strip left-to-right to begin: 🟫 | × ÷ ✓ ! + = [ ] ° • - _. Other existing symbols remain after this requested sequence.
+- Added «Select» beside «All». When active, arrows send Shift+DPAD events to extend selection; tapping again disables it.
+- Backspace now deletes selected text first; otherwise deletes one Unicode code point, including surrogate-pair emoji. Long-delete also removes selected text.
+- Added a visible Backspace control to the long-press variants popup.
+- Increased Arabic diacritic labels from 16sp to 64sp and key height to 76dp.
+- Main symbol keys can be reordered by holding for 3 seconds and releasing over a new position. Order is persisted.
+- Removed bottom-row «عربی»; the «اعراب» key above remains the Arabic marks page control.
+- Enlarged the language key and Enter key.
+- Suggestion phrases (items containing spaces) appear in the upper row; single words appear in the lower row. These remain fixed saved items, not predictive suggestions.
+- Removed dot-like variants duplicating separately available middle-dot/bullet symbols from the period popup.
+
+PARTIAL / NEEDS DEVICE TESTING
+- Confirm Select+arrow behavior in multiple Android text editors.
+- Verify selected-text deletion, emoji deletion, and popup delete in several apps.
+- Verify 3-second symbol-key reorder and persistence.
+- Verify enlarged diacritics fit at the selected keyboard scale.
+- Confirm phrase/single-word row assignment.
+- Run GitHub Actions / Gradle :app:assembleDebug and install the APK; no build was run here.

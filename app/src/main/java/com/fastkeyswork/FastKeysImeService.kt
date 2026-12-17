@@ -173,11 +173,11 @@ class FastKeysImeService : InputMethodService() {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(suggestionHeight.toFloat())))
         }
         val suggestionFontSize = prefs().getInt("suggestionTextSize", 12).toFloat().coerceIn(8f, 14f)
-        // Preserve the user's explicit priority order, flowing left-to-right.
-        // The first row contains the first half; the second row continues the list.
-        val splitIndex = (suggestionItems.size + 1) / 2
-        val upperSuggestions = suggestionItems.take(splitIndex)
-        val lowerSuggestions = suggestionItems.drop(splitIndex)
+        // Upper row: remaining phrases, longest first. Lower row: exact requested order.
+        val lowerOrder = bottomRowSuggestionItems().filter { it in suggestionItems }
+        val upperSuggestions = suggestionItems.filterNot { it in lowerOrder }
+            .sortedByDescending { it.length }
+        val lowerSuggestions = lowerOrder
         listOf(upperSuggestions, lowerSuggestions).forEachIndexed { rowIndex, items ->
             items.forEach { item ->
             val chip = TextView(this).apply {
@@ -892,23 +892,52 @@ class FastKeysImeService : InputMethodService() {
             saveSuggestionItems((defaultSuggestionItems() + existing).distinct())
             preferences.edit().putBoolean("suggestionDefaultsMerged_v1", true).apply()
         }
+
+        // Add the requested lower-row phrases once, while allowing later manual removal.
+        if (!preferences.getBoolean("suggestionBottomRowV1Merged", false)) {
+            val current = try {
+                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
+                (0 until array.length()).mapNotNull { array.optString(it).takeIf { value -> value.isNotBlank() } }
+            } catch (_: Exception) { emptyList() }
+            saveSuggestionItems((current + bottomRowSuggestionItems()).distinct())
+            preferences.edit().putBoolean("suggestionBottomRowV1Merged", true).apply()
+        }
+
         val raw = preferences.getString("suggestionItemsJson", "[]") ?: "[]"
         return try {
             val array = org.json.JSONArray(raw)
-            val removedItems = setOf("بیارش سمت راست ردیف", "بیازش سمت چپ ردیف")
+            val removedItems = setOf(
+                "بیارش سمت راست ردیف",
+                "بیازش سمت چپ ردیف",
+                "است هست",
+                "پر از",
+                "عمودی افقی",
+                "متن متنهای",
+                "•••••••"
+            )
             val savedItems = (0 until array.length())
                 .mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
                 .distinct()
                 .filterNot { it in removedItems }
-                // Keep phrases only; discard every single-word suggestion.
                 .filter { value -> value.any { it.isWhitespace() } }
-            // Sort all remaining phrases from longest to shortest, preserving original order for ties.
-            val items = savedItems.sortedByDescending { it.length }
-            // Persist the cleaned list so removed single words do not return on later launches.
-            if (items != savedItems) saveSuggestionItems(items)
-            items
+            val lower = bottomRowSuggestionItems().filter { it in savedItems }
+            val upper = savedItems.filterNot { it in lower }.sortedByDescending { it.length }
+            val ordered = upper + lower
+            if (ordered != savedItems) saveSuggestionItems(ordered)
+            ordered
         } catch (_: Exception) { emptyList() }
     }
+
+    private fun bottomRowSuggestionItems(): List<String> = listOf(
+        "پاسخ Cloudflare :",
+        "کار بعدی را شروع کنید",
+        "ابزارت درست شد ؟",
+        "لطفاً درستش کن",
+        "غیرفعال است !",
+        "بیار دانلود",
+        "اصلاحش کن",
+        "انجام بده"
+    )
 
     private fun prioritySuggestionItems(): List<String> = listOf(
         "ادامه این پروژه اگر ممکنه لطفاً 🦾🌹",

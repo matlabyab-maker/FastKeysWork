@@ -439,3 +439,8 @@ STRUCTURE
 [Implemented in this update]
 - Suggestion strip: keep multi-word phrases only; remove all single-word suggestions from defaults and previously saved preferences.
 - Suggestion ordering: sort phrases by descending character length (longest first), stable for equal lengths, then flow left-to-right across the two rows.
+
+[Implemented in this update]
+- Removed obsolete suggestion entries: «است هست»، «پر از»، «عمودی افقی»، «متن متنهای» and «•••••••».
+- Added the requested phrases to the lower suggestion row in the exact left-to-right order.
+- Kept remaining multi-word phrases in the upper row, longest first; single-word suggestions remain excluded.

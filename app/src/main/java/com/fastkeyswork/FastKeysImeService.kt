@@ -26,6 +26,8 @@ class FastKeysImeService : InputMethodService() {
     private var capsLocked = false
     private var selectionMode = false
     private var page = PAGE_LETTERS
+    private var selectedEmojiCategory = "faces"
+    private var emojiSearchQuery = ""
     private val navy = Color.rgb(16, 43, 101)
     private val alphabetLightNavy = Color.rgb(65, 84, 132)
     private val cream = Color.rgb(255, 244, 185)
@@ -379,13 +381,115 @@ class FastKeysImeService : InputMethodService() {
                 }
             }
             PAGE_EMOJI -> {
-                val emojis = "😀 😃 😄 😁 😂 🥰 😍 😘 😊 😉 🙂 🙃 😎 🤔 😴 😭 😡 👍 👎 👏 🙏 💪 ❤️ 🧡 💛 💚 💙 💜 🤍 🖤 💔 💯 🔥 ⭐ 🌙 ☀️ 🌈 ☔ ⚽ 🏀 🎾 🎮 🎵 🎉 🎁 🚗 ✈️ 🚀 🏠 📁 📂 🗂️ 🗃️ 🗄️ 📄 📂 🐱 🐶 🐼 🦁 🐸 🐦 🐟 🌹 🌷 🌳 🍎 🍊 🍕 🍔 🍰 ☕ 🥛".split(" ")
-                emojis.chunked(8).forEach { chunk ->
-                    val r = row(); chunk.forEach { emoji ->
-                        key(r, emoji, size = 18f, bg = Color.WHITE, action = { commitEmoji(emoji) })
-                    }
-                    repeat(8 - chunk.size) { key(r, "", action = {}) }; root.addView(r)
+                // Dedicated offline emoji browser: categories, search, recents and favorites.
+                val emojiPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                val categoryScroll = HorizontalScrollView(this).apply {
+                    isHorizontalScrollBarEnabled = false
+                    isFillViewport = false
                 }
+                val categoryRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutDirection = View.LAYOUT_DIRECTION_LTR
+                }
+                val virtualCategories = listOf(
+                    EmojiCatalog.Category("recent", "اخیر", "🕘", emptyList()),
+                    EmojiCatalog.Category("favorites", "علاقه‌مندی", "⭐", emptyList())
+                )
+                (virtualCategories + EmojiCatalog.categories).forEach { category ->
+                    val chip = TextView(this).apply {
+                        text = "${category.icon} ${category.title}"
+                        gravity = Gravity.CENTER
+                        setTextColor(if (selectedEmojiCategory == category.id) Color.WHITE else navy)
+                        setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
+                        setPadding(dp(10f), dp(7f), dp(10f), dp(7f))
+                        background = GradientDrawable().apply {
+                            setColor(if (selectedEmojiCategory == category.id) navy else Color.WHITE)
+                            cornerRadius = dp(9f).toFloat()
+                            setStroke(dp(1f), Color.rgb(205, 211, 222))
+                        }
+                        setOnClickListener {
+                            selectedEmojiCategory = category.id
+                            refreshKeyboard()
+                        }
+                    }
+                    categoryRow.addView(chip, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, dp(38f)
+                    ).apply { setMargins(dp(2f), dp(2f), dp(2f), dp(2f)) })
+                }
+                categoryScroll.addView(categoryRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                emojiPanel.addView(categoryScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42f)))
+
+                val searchBox = android.widget.EditText(this).apply {
+                    hint = "جست‌وجوی ایموجی / Search emoji"
+                    singleLine = true
+                    textSize = 14f
+                    setTextColor(navy)
+                    setPadding(dp(10f), 0, dp(10f), 0)
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT
+                    setText(emojiSearchQuery)
+                    background = GradientDrawable().apply {
+                        setColor(Color.WHITE)
+                        cornerRadius = dp(8f).toFloat()
+                        setStroke(dp(1f), Color.rgb(205, 211, 222))
+                    }
+                }
+                emojiPanel.addView(searchBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40f)).apply {
+                    setMargins(dp(3f), dp(2f), dp(3f), dp(3f))
+                })
+
+                val emojiGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                val gridScroll = android.widget.ScrollView(this).apply {
+                    isFillViewport = false
+                    addView(emojiGrid, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                }
+                emojiPanel.addView(gridScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+                fun renderEmojiGrid(query: String) {
+                    emojiGrid.removeAllViews()
+                    val baseItems = when {
+                        query.isNotBlank() -> EmojiCatalog.allItems().map { it.value }
+                        selectedEmojiCategory == "recent" -> readEmojiHistory("recentEmojis")
+                        selectedEmojiCategory == "favorites" -> readEmojiHistory("favoriteEmojis")
+                        else -> EmojiCatalog.categories.firstOrNull { it.id == selectedEmojiCategory }?.items?.map { it.value }.orEmpty()
+                    }
+                    val filtered = if (query.isBlank()) baseItems else baseItems.filter { emoji ->
+                        emojiSearchMatches(emoji, query)
+                    }
+                    filtered.distinct().chunked(8).forEach { chunk ->
+                        val r = row()
+                        chunk.forEach { emoji ->
+                            key(r, emoji, size = 20f, bg = Color.WHITE,
+                                longAction = {
+                                    toggleFavoriteEmoji(emoji)
+                                    Toast.makeText(this, if (readEmojiHistory("favoriteEmojis").contains(emoji)) "به علاقه‌مندی‌ها اضافه شد" else "از علاقه‌مندی‌ها حذف شد", Toast.LENGTH_SHORT).show()
+                                },
+                                action = {
+                                    rememberRecentEmoji(emoji)
+                                    commitEmoji(emoji)
+                                })
+                        }
+                        repeat(8 - chunk.size) { key(r, "", action = {}) }
+                        emojiGrid.addView(r, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                    }
+                    if (filtered.isEmpty()) {
+                        emojiGrid.addView(TextView(this).apply {
+                            text = if (query.isBlank()) "هنوز ایموجی‌ای وجود ندارد" else "موردی پیدا نشد / No results"
+                            gravity = Gravity.CENTER
+                            setTextColor(navy)
+                            setPadding(dp(8f), dp(18f), dp(8f), dp(18f))
+                        })
+                    }
+                }
+                renderEmojiGrid(emojiSearchQuery)
+                searchBox.addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                        emojiSearchQuery = s?.toString().orEmpty()
+                        renderEmojiGrid(emojiSearchQuery)
+                    }
+                    override fun afterTextChanged(s: android.text.Editable?) = Unit
+                })
+                root.addView(emojiPanel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             }
             PAGE_ARABIC -> {
                 val marks = "َ ِ ُ ّ ْ ً ٍ ٌ أ إ آ ؤ ئ ة"
@@ -478,6 +582,10 @@ class FastKeysImeService : InputMethodService() {
             panel, popupWidth, ViewGroup.LayoutParams.WRAP_CONTENT, true
         ).apply {
             elevation = dp(12f).toFloat()
+            // A focusable PopupWindow can steal focus from the IME window on
+            // some Android builds, causing the Hide menu to dismiss immediately.
+            // Keep it non-focusable while still accepting item taps and outside taps.
+            isFocusable = false
             isTouchable = true
             isOutsideTouchable = true
             isClippingEnabled = true
@@ -533,6 +641,49 @@ class FastKeysImeService : InputMethodService() {
         }
         repeatTask = task
         handler.postDelayed(task, 350L)
+    }
+
+    private fun readEmojiHistory(key: String): List<String> {
+        val raw = prefs().getString(key, null) ?: return emptyList()
+        return try {
+            val array = org.json.JSONArray(raw)
+            (0 until array.length()).mapNotNull { array.optString(it).takeIf { value -> value.isNotBlank() } }
+        } catch (_: Exception) { emptyList() }
+    }
+
+    private fun writeEmojiHistory(key: String, values: List<String>) {
+        val array = org.json.JSONArray()
+        values.distinct().take(100).forEach { array.put(it) }
+        prefs().edit().putString(key, array.toString()).apply()
+    }
+
+    private fun rememberRecentEmoji(emoji: String) {
+        writeEmojiHistory("recentEmojis", listOf(emoji) + readEmojiHistory("recentEmojis").filterNot { it == emoji })
+    }
+
+    private fun toggleFavoriteEmoji(emoji: String) {
+        val current = readEmojiHistory("favoriteEmojis")
+        writeEmojiHistory("favoriteEmojis", if (emoji in current) current.filterNot { it == emoji } else listOf(emoji) + current)
+    }
+
+    private fun emojiSearchMatches(emoji: String, rawQuery: String): Boolean {
+        val query = rawQuery.trim().lowercase()
+        if (query.isEmpty() || emoji.contains(query)) return true
+        val terms = when (emoji) {
+            "❤️", "🧡", "💛", "💚", "💙", "💜", "🤍", "🖤", "🤎", "🩷", "🩵", "🩶", "💕", "💞", "💓", "💗", "💖", "💘", "💝" -> "قلب عشق دوست love heart"
+            "😀", "😃", "😄", "😁", "😆", "😂", "🤣", "😊", "🥰", "😍" -> "خنده شادی خوشحال لبخند smile happy laugh joy"
+            "😢", "😭", "🥺", "😞", "🙁" -> "گریه ناراحت غمگین اشک sad cry"
+            "😡", "😠", "🤬" -> "عصبانی خشم anger angry"
+            "🐱", "😺", "😸", "😹", "😻" -> "گربه cat"
+            "🐶", "🐕", "🐩" -> "سگ dog"
+            "🌹", "🌷", "🌺", "🌸", "🌻", "💐" -> "گل flower rose"
+            "🍎", "🍊", "🍕", "🍔", "🍰", "☕" -> "غذا خوراک نوشیدنی food drink"
+            "🚗", "🚕", "🚌", "🚲", "✈️", "🚀" -> "ماشین خودرو سفر وسیله نقلیه car travel"
+            "🇮🇷" -> "ایران پرچم iran flag"
+            "🏳️‍🌈", "🏳️‍⚧️", "🏴‍☠️" -> "پرچم flag"
+            else -> ""
+        }
+        return terms.contains(query)
     }
 
     private fun commitEmoji(emoji: String) {

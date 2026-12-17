@@ -343,3 +343,44 @@ IMPLEMENTED IN SOURCE
 NEEDS DEVICE TESTING
 - Check alphabet-label contrast and readability on the target device and selected keyboard scale.
 - Run GitHub Actions / Gradle :app:assembleDebug; build verification is still required.
+
+
+اصلاح منوی Hide — 2026-12-17 (تلاش اصلاحی جدید)
+انجام‌شده در سورس:
+- پنجره Hide غیرقابل‌فوکوس (non-focusable) تنظیم شد تا هنگام نمایش، فوکوس پنجره ورودی اندروید (IME) را از دست ندهد؛ این موضوع یکی از علت‌های محتمل بسته‌شدن فوری PopupWindow در برخی دستگاه‌ها است.
+- قابلیت لمس گزینه‌ها و بسته‌شدن با لمس بیرون حفظ شد (`isTouchable = true` و `isOutsideTouchable = true`).
+- انتخاب هر گزینه همچنان منو را می‌بندد و صفحه‌کلید را با تنظیم جدید بازسازی می‌کند.
+
+نیازمند آزمون روی گوشی:
+- بررسی اینکه منو پس از لمس Hide باز می‌ماند.
+- انتخاب هر چهار گزینه و تأیید تغییر وضعیت هرکدام.
+- لمس بیرون منو و تأیید بسته‌شدن آن.
+- بررسی اینکه صفحه‌کلید و فوکوس فیلد تایپ حفظ می‌شود.
+- اجرای GitHub Actions / :app:assembleDebug؛ این محیط فاقد Gradle Wrapper و Android SDK آماده است، بنابراین Build در اینجا تأیید نشده است.
+
+نکته:
+- این تغییر یک اصلاح هدفمند بر اساس کد فعلی و علت محتمل مشکل است؛ رفع قطعی فقط پس از آزمون روی دستگاه کاربر قابل تأیید است.
+
+============================================================
+Emoji system update (2026-12-17)
+============================================================
+
+IMPLEMENTED IN SOURCE (not yet Android-build/device verified)
+- Added app/src/main/java/com/fastkeyswork/EmojiCatalog.kt as an offline emoji catalogue.
+- Replaced the short hard-coded PAGE_EMOJI string with a categorized emoji browser.
+- Added category chips for recent, favorites, faces, people, animals, nature, food/drink, travel/places, activities, objects, symbols, and flags.
+- Added a search field. A non-empty search searches the complete local catalogue rather than only the selected category.
+- Added locally persisted recent emoji history and favorites using SharedPreferences JSON.
+- Added long-press on an emoji to toggle favorite status; normal tap records it as recent and inserts the full Unicode string.
+- Kept complete Unicode emoji sequences as individual String values, including representative ZWJ family/profession/flag sequences and skin-tone-capable variants where listed.
+- No network service, paid API, or new Gradle dependency is required.
+- Existing keyboard settings and non-emoji pages were not intentionally changed.
+
+NOT IMPLEMENTED / PARTIAL / NEEDS TESTING
+- Search aliases are currently a small built-in Persian/English keyword map, not a complete Unicode CLDR short-name database.
+- The catalogue is broad but should not be described as every Unicode emoji; it needs a future Unicode-version audit and possible skin-tone variant expansion.
+- Verify the search EditText interaction on a real device while FastKeysWork is the active input method.
+- Verify category scrolling, grid sizing, and emoji rendering on the user's Android version and target apps.
+- Verify insertion of ZWJ, variation-selector, flag, and skin-tone sequences in multiple target editors.
+- Full Android Gradle build was not run in this environment; no Gradle executable/wrapper or Android SDK was available.
+- EmojiCatalog.kt was independently compiled with kotlinc successfully; this does not replace an Android project build.

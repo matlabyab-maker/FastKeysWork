@@ -174,13 +174,12 @@ class FastKeysImeService : InputMethodService() {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(suggestionHeight.toFloat())))
         }
         val suggestionFontSize = prefs().getInt("suggestionTextSize", 12).toFloat().coerceIn(8f, 14f)
-        // Upper row: remaining phrases, longest first. Lower row: exact requested order.
+        // Upper row: the six user-prioritized phrases, in the exact left-to-right order requested.
+        // Other suggestions follow them; the lower row remains unchanged.
         val lowerOrder = bottomRowSuggestionItems().filter { it in suggestionItems }
-        val gradlePair = listOf(
-            "در فایل app/build.gradle باید تنظیمات Java و Kotlin هر دو روی نسخه 17 قرار بگیرند (در صورت لزوم)",
-            "از روش ** برای فایل .yml در پوشه workflows استفاده کن"
-        ).filter { it in suggestionItems }
-        val upperSuggestions = gradlePair + suggestionItems.filterNot { it in lowerOrder || it in gradlePair }
+        val leftPriority = leftPrioritySuggestionItems().filter { it in suggestionItems }
+        val upperSuggestions = leftPriority + suggestionItems
+            .filterNot { it in lowerOrder || it in leftPriority }
             .sortedByDescending { it.length }
         val lowerSuggestions = lowerOrder
         listOf(upperSuggestions, lowerSuggestions).forEachIndexed { rowIndex, items ->
@@ -289,14 +288,17 @@ class FastKeysImeService : InputMethodService() {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
             }
-            tools.addView(column, LinearLayout.LayoutParams(0, dp(58f * scale).coerceAtLeast(dp(30f)), weight).apply {
+            tools.addView(column, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
                 setMargins(dp(1f), dp(1f), dp(1f), dp(1f))
             })
-            val halfHeight = (dp(58f * scale).coerceAtLeast(dp(30f)) - dp(4f)).coerceAtLeast(dp(24f)) / 2
             val top = key(column, first, 1f, size = 11f, action = firstAction)
-            top.setLayoutParams(LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, halfHeight, 1f))
+            top.setLayoutParams(LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+                setMargins(dp(1f), dp(1f), dp(1f), dp(1f))
+            })
             val bottom = key(column, second, 1f, size = 11f, action = secondAction)
-            bottom.setLayoutParams(LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, halfHeight, 1f))
+            bottom.setLayoutParams(LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+                setMargins(dp(1f), dp(1f), dp(1f), dp(1f))
+            })
         }
 
         // Requested left-to-right order: All, Select, Paste, Copy, then paired Undo/Redo.
@@ -329,9 +331,11 @@ class FastKeysImeService : InputMethodService() {
             val params = child.layoutParams as LinearLayout.LayoutParams
             params.width = (resources.displayMetrics.widthPixels * params.weight / originalToolsWeight).toInt().coerceAtLeast(dp(24f))
             params.weight = 0f
-            if (i in 0..3) {
-                params.height = dp(58f * scale).coerceAtLeast(dp(30f))
-            }
+            // Every direct tool key and paired column fills the exact tools-row height.
+            // The one-dp vertical margins keep the rounded backgrounds from touching the row edges.
+            params.height = ViewGroup.LayoutParams.MATCH_PARENT
+            params.topMargin = dp(1f)
+            params.bottomMargin = dp(1f)
             child.layoutParams = params
         }
         val toolsScroll = HorizontalScrollView(this).apply {
@@ -913,8 +917,8 @@ class FastKeysImeService : InputMethodService() {
             preferences.edit().putBoolean("suggestionDefaultsMerged_v1", true).apply()
         }
 
-        // Add the requested Gradle instruction and its adjacent workflow marker once.
-        if (!preferences.getBoolean("suggestionGradlePairV1Merged", false)) {
+        // Merge the six prioritized phrases for existing installations without duplicating them.
+        if (!preferences.getBoolean("suggestionLeftPriorityV2Merged", false)) {
             val current = try {
                 val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
                 (0 until array.length()).mapNotNull { array.optString(it).takeIf { value -> value.isNotBlank() } }
@@ -922,11 +926,18 @@ class FastKeysImeService : InputMethodService() {
             val updated = current.map {
                 if (it == "**") "از روش ** برای فایل .yml در پوشه workflows استفاده کن" else it
             }
-            saveSuggestionItems((updated + listOf(
-                "در فایل app/build.gradle باید تنظیمات Java و Kotlin هر دو روی نسخه 17 قرار بگیرند (در صورت لزوم)",
-                "از روش ** برای فایل .yml در پوشه workflows استفاده کن"
-            )).distinct())
-            preferences.edit().putBoolean("suggestionGradlePairV1Merged", true).apply()
+            saveSuggestionItems((updated + leftPrioritySuggestionItems()).distinct())
+            preferences.edit().putBoolean("suggestionLeftPriorityV2Merged", true).apply()
+        }
+
+        // Remove the duplicate unpunctuated phrase; keep the prioritized version with its colon.
+        if (!preferences.getBoolean("suggestionDuplicatePhraseRemoved_v1", false)) {
+            val current = try {
+                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
+                (0 until array.length()).mapNotNull { array.optString(it).takeIf { value -> value.isNotBlank() } }
+            } catch (_: Exception) { emptyList() }
+            saveSuggestionItems(current.filterNot { it == "حالا بیا این کار را انجام بده" }.distinct())
+            preferences.edit().putBoolean("suggestionDuplicatePhraseRemoved_v1", true).apply()
         }
 
         // Add the requested lower-row phrases once, while allowing later manual removal.
@@ -975,12 +986,16 @@ class FastKeysImeService : InputMethodService() {
         "انجام بده"
     )
 
-    private fun prioritySuggestionItems(): List<String> = listOf(
-        "در فایل app/build.gradle باید تنظیمات Java و Kotlin هر دو روی نسخه 17 قرار بگیرند (در صورت لزوم)",
-        "از روش ** برای فایل .yml در پوشه workflows استفاده کن",
-        "ادامه این پروژه اگر ممکنه لطفاً 🦾🌹",
+    private fun leftPrioritySuggestionItems(): List<String> = listOf(
         "پروژه این ساختار را بیار برای دانلود",
+        "ادامه این پروژه اگر ممکنه لطفاً 🦾🌹",
         "حالا بیا این کار را انجام بده :",
+        "اینکه لینکش خراب است !",
+        "در فایل app/build.gradle باید تنظیمات Java و Kotlin هر دو روی نسخه 17 قرار بگیرند (در صورت لزوم)",
+        "از روش ** برای فایل .yml در پوشه workflows استفاده کن"
+    )
+
+    private fun prioritySuggestionItems(): List<String> = leftPrioritySuggestionItems() + listOf(
         "پاسخ Cloudflare :",
         "ابزارت درست شد ؟",
         "بیار دانلود",
@@ -991,7 +1006,6 @@ class FastKeysImeService : InputMethodService() {
 
     private fun defaultSuggestionItems(): List<String> = prioritySuggestionItems() + listOf(
             "لطفاً درستش کن",
-            "حالا بیا این کار را انجام بده",
             "آفرین به شما",
             "Cloudflare",
             "InWorking",

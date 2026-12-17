@@ -202,7 +202,12 @@ class FastKeysImeService : InputMethodService() {
                 setPadding(dp(5f), 0, dp(5f), 0)
                 if (rowIndex == 2) {
                     val referencePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        textSize = prefs().getInt("appearance_suggestions_textSize", suggestionFontSize.toInt()).toFloat().coerceIn(8f, 40f) * resources.displayMetrics.scaledDensity
+                        setTextSize(
+                            prefs().getInt(
+                                "appearance_suggestions_textSize",
+                                suggestionFontSize.toInt()
+                            ).toFloat().coerceIn(8f, 40f) * resources.displayMetrics.scaledDensity
+                        )
                         typeface = Typeface.DEFAULT
                     }
                     minWidth = kotlin.math.ceil(referencePaint.measureText("تنظیمات") + dp(10f)).toInt()

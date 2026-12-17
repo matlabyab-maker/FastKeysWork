@@ -384,3 +384,17 @@ NOT IMPLEMENTED / PARTIAL / NEEDS TESTING
 - Verify insertion of ZWJ, variation-selector, flag, and skin-tone sequences in multiple target editors.
 - Full Android Gradle build was not run in this environment; no Gradle executable/wrapper or Android SDK was available.
 - EmojiCatalog.kt was independently compiled with kotlinc successfully; this does not replace an Android project build.
+
+
+============================================================
+Kotlin compile fix (2026-12-17)
+============================================================
+IMPLEMENTED IN SOURCE
+- Replaced EditText `singleLine = true` with the explicit `setSingleLine(true)` method in the emoji search field.
+- Replaced synthetic `textSize` property assignments on EditText with explicit `setTextSize(TypedValue.COMPLEX_UNIT_SP, ...)` calls.
+- Applied the same explicit setter form to the suggestion-entry EditText for consistency.
+
+NEEDS TESTING
+- GitHub Actions / :app:assembleDebug must be rerun to verify the reported Kotlin compilation errors are resolved.
+- Test emoji search and suggestion entry on a device.
+- No full Android build was run while preparing this patch because this environment has no Gradle executable/wrapper or configured Android SDK.

@@ -421,8 +421,8 @@ class FastKeysImeService : InputMethodService() {
 
                 val searchBox = android.widget.EditText(this).apply {
                     hint = "جست‌وجوی ایموجی / Search emoji"
-                    singleLine = true
-                    textSize = 14f
+                    setSingleLine(true)
+                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
                     setTextColor(navy)
                     setPadding(dp(10f), 0, dp(10f), 0)
                     inputType = android.text.InputType.TYPE_CLASS_TEXT
@@ -803,7 +803,7 @@ class FastKeysImeService : InputMethodService() {
         }
         val input = android.widget.EditText(this).apply {
             hint = "واژه یا جمله پیشنهادی"
-            textSize = 16f
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f)
             setSingleLine(true)
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
             setPadding(dp(8f), dp(7f), dp(8f), dp(7f))

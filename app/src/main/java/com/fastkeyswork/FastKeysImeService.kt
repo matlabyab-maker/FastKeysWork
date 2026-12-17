@@ -354,7 +354,7 @@ class FastKeysImeService : InputMethodService() {
             isFillViewport = false
             addView(symbolStripRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
-        val defaultSymbolOrder = listOf("«", "»", ",", "×", "÷", "-", "_", "=", "(", ")", "[", "]", "{", "}", "<", ">", "|", "✓", "!", "+", "°", "~")
+        val defaultSymbolOrder = listOf("«", "»", ",", "×", "÷", "-", "_", "=", "(", ")", "[", "]", "{", "}", "<", ">", "|", "✓", "!", "+", "°", "~", "/", "&", "؛", "٪", "•", "∆")
         val savedOrder = try {
             val raw = prefs().getString("mainSymbolOrder", null)
             if (raw.isNullOrBlank()) emptyList() else {

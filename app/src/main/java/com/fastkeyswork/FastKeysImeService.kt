@@ -897,13 +897,14 @@ class FastKeysImeService : InputMethodService() {
             val array = org.json.JSONArray(raw)
             val removedItems = setOf("بیارش سمت راست ردیف", "بیازش سمت چپ ردیف")
             val savedItems = (0 until array.length())
-                .mapNotNull { array.optString(it).takeIf { value -> value.isNotBlank() } }
+                .mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
                 .distinct()
-                .filterNot { it.trim() in removedItems }
-            // Keep the requested phrases pinned at the beginning for existing and new installs.
-            val priorityItems = prioritySuggestionItems()
-            val items = priorityItems + savedItems.filterNot { it in priorityItems }
-            // Persist the ordering and clean removed entries from previously saved preferences.
+                .filterNot { it in removedItems }
+                // Keep phrases only; discard every single-word suggestion.
+                .filter { value -> value.any { it.isWhitespace() } }
+            // Sort all remaining phrases from longest to shortest, preserving original order for ties.
+            val items = savedItems.sortedByDescending { it.length }
+            // Persist the cleaned list so removed single words do not return on later launches.
             if (items != savedItems) saveSuggestionItems(items)
             items
         } catch (_: Exception) { emptyList() }
@@ -1051,7 +1052,11 @@ class FastKeysImeService : InputMethodService() {
 
     private fun saveSuggestionItems(items: List<String>) {
         val array = org.json.JSONArray()
-        items.map { it.trim() }.filter { it.isNotEmpty() }.distinct().forEach { array.put(it) }
+        items.map { it.trim() }
+            .filter { it.isNotEmpty() && it.any { ch -> ch.isWhitespace() } }
+            .distinct()
+            .sortedByDescending { it.length }
+            .forEach { array.put(it) }
         prefs().edit().putString("suggestionItemsJson", array.toString()).apply()
     }
 

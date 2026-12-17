@@ -435,3 +435,7 @@ STRUCTURE
 - انجام شد: اولویت‌بندی برای نصب‌های قبلی نیز هنگام خواندن پیشنهادها اعمال و در حافظه محلی ذخیره می‌شود.
 - حفظ شد: عبارت‌های حذف‌شده قبلی «بیارش سمت راست ردیف» و «بیازش سمت چپ ردیف» همچنان از فهرست پاک‌سازی می‌شوند.
 - نیازمند آزمایش: نمایش واقعی دو ردیف در دستگاه و Build نهایی با GitHub Actions.
+
+[Implemented in this update]
+- Suggestion strip: keep multi-word phrases only; remove all single-word suggestions from defaults and previously saved preferences.
+- Suggestion ordering: sort phrases by descending character length (longest first), stable for equal lengths, then flow left-to-right across the two rows.

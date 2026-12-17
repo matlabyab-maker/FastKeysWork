@@ -621,3 +621,29 @@ NEEDS VERIFICATION
 - انجام شد: مهاجرت یک‌باره برای افزودن واژه‌ها به نصب‌های قبلی اضافه شد و داده‌های قبلی حفظ می‌شوند.
 - انجام شد: انتخاب هر مورد آن را وارد متن می‌کند و حذف با لمس طولانی مانند قبل فعال است.
 - نیازمند آزمون: نمایش کامل ردیف سوم روی دستگاه، پیمایش افقی، و اجرای موفق assembleDebug.
+
+
+USER REQUEST UPDATE (2026-12-17, enlarged top symbol strip)
+IMPLEMENTED IN SOURCE
+- Doubled the displayed symbol-label size in the top horizontal symbol strip from 18sp to 36sp (respecting the selected overall keyboard scale).
+- Increased symbol-key width from 48dp to 56dp and strip height from 41dp to 52dp so larger marks have more room; horizontal scrolling remains enabled.
+- Kept symbol order, long-press repeat behavior, drag-to-reorder behavior, and saved ordering unchanged.
+
+PARTIAL / NEEDS DEVICE TESTING
+- Verify the enlarged marks are legible and not clipped on the target phone, at the selected keyboard scale.
+- Check horizontal scrolling and long-press/reordering with the larger touch targets.
+- Run GitHub Actions / Gradle :app:assembleDebug and install the APK. This environment has not yet confirmed an Android SDK/Gradle build.
+
+FILES CHANGED IN THIS UPDATE
+- `app/src/main/java/com/fastkeyswork/FastKeysImeService.kt` — doubled top symbol-strip label size and adjusted key/row dimensions.
+- `FastKeysWork_REQUIREMENTS.txt` — recorded the implemented change and device/build checks.
+
+
+CHANGE UPDATE — 2026-12-17
+Implemented in this revision:
+- Undo is now a standalone toolbar button.
+- Redo and Emoji are now stacked vertically in one center-aligned double-button column.
+- Existing All, Select, Paste, Copy, Symbols/Diacritics, and Setup controls remain present.
+Pending clarification:
+- Small number labels requested at the upper-left of the first two buttons from the left; exact numbering/placement still needs confirmation.
+Build status: not yet verified in this environment.

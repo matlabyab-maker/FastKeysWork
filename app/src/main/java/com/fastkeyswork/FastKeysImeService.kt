@@ -302,7 +302,8 @@ class FastKeysImeService : InputMethodService() {
             })
         }
 
-        // Requested left-to-right order: All, Select, Paste, Copy, then paired Undo/Redo.
+        // Requested left-to-right order: All, Select, Paste, Copy, standalone Undo,
+        // then a centered vertical Redo/Emoji pair.
         key(tools, "All", .66f, size = 12f) { editAction(android.R.id.selectAll, android.view.KeyEvent.KEYCODE_A) }
         key(tools, if (selectionMode) "Select✓" else "Select", .82f, size = 11f) {
             selectionMode = !selectionMode
@@ -311,14 +312,16 @@ class FastKeysImeService : InputMethodService() {
         }
         key(tools, "Paste", .76f, size = 12f) { editAction(android.R.id.paste, android.view.KeyEvent.KEYCODE_V) }
         key(tools, "Copy", .76f, size = 12f) { editAction(android.R.id.copy, android.view.KeyEvent.KEYCODE_C) }
-        stackedTool("Undo", "Redo", .76f,
-            { sendShortcut(android.view.KeyEvent.KEYCODE_Z) },
-            { sendShortcut(android.view.KeyEvent.KEYCODE_Y) })
-        // Emoji remains a single key; symbols and diacritics share a second vertical column.
-        key(tools, "😀", .62f, size = 17f, action = {
-            page = if (page == PAGE_EMOJI) PAGE_LETTERS else PAGE_EMOJI
-            refreshKeyboard()
-        })
+        key(tools, "Undo", .76f, size = 12f) {
+            sendShortcut(android.view.KeyEvent.KEYCODE_Z)
+        }
+        // Redo and Emoji share one vertically stacked, center-aligned tool column.
+        stackedTool("Redo", "😀", .76f,
+            { sendShortcut(android.view.KeyEvent.KEYCODE_Y) },
+            {
+                page = if (page == PAGE_EMOJI) PAGE_LETTERS else PAGE_EMOJI
+                refreshKeyboard()
+            })
         stackedTool("#+=", "اعراب", .78f,
             { page = if (page == PAGE_SYMBOLS) PAGE_LETTERS else PAGE_SYMBOLS; refreshKeyboard() },
             { page = if (page == PAGE_ARABIC) PAGE_LETTERS else PAGE_ARABIC; refreshKeyboard() })
@@ -377,8 +380,10 @@ class FastKeysImeService : InputMethodService() {
             prefs().edit().putString("mainSymbolOrder", arr.toString()).apply()
         }
         symbolOrder.forEach { symbol ->
-            val symbolKey = key(symbolStripRow, symbol, weight = 1f, size = 18f, longAction = { repeatSymbol(symbol) }) { commit(symbol) }
-            symbolKey.layoutParams = (symbolKey.layoutParams as LinearLayout.LayoutParams).apply { width = dp(48f); weight = 0f }
+            val symbolKey = key(symbolStripRow, symbol, weight = 1f, size = 36f, longAction = { repeatSymbol(symbol) }) { commit(symbol) }
+            // Make the symbol labels approximately twice their previous size while keeping every key reachable by scrolling.
+            symbolKey.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, (36f * scale.coerceAtLeast(.45f)).coerceIn(8f, 64f))
+            symbolKey.layoutParams = (symbolKey.layoutParams as LinearLayout.LayoutParams).apply { width = dp(56f); weight = 0f }
             symbolKey.setOnTouchListener { view, event ->
                 val drawable = view.background as? GradientDrawable
                 when (event.action) {
@@ -392,7 +397,7 @@ class FastKeysImeService : InputMethodService() {
             }
         }
         if (prefs().getBoolean("showBracketSymbolsRow", true)) {
-            root.addView(symbolScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(41f)))
+            root.addView(symbolScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52f)))
         }
 
         // The number row sits directly above the alphabet and follows the active language.

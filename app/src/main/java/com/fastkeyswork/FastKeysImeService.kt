@@ -73,7 +73,7 @@ class FastKeysImeService : InputMethodService() {
             val b = object : Button(this) {
                 private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = navy
-                    textSize = dp(9f).toFloat()
+                    setTextSize(dp(9f).toFloat())
                     typeface = Typeface.DEFAULT_BOLD
                 }
                 override fun onDraw(canvas: Canvas) {

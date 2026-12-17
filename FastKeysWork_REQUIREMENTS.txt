@@ -314,3 +314,10 @@ FILES CHANGED
 - بررسی خوانایی نمادهای کوچک و ارتفاع ردیف نمادها.
 - بررسی پیمایش دو ردیف پیشنهادها و کلیک روی عبارت‌ها.
 - اجرای Gradle assembleDebug و آزمایش نصب روی گوشی.
+
+\n
+رفع خطای GitHub Actions در FastKeysImeService.kt — 2026-12-17
+- خط 76: انتساب Kotlin به ویژگی textSize در Paint باعث خطای "'val' cannot be reassigned" شد.
+- اصلاح شد: استفاده مستقیم از Paint.setTextSize(dp(9f).toFloat()) به‌جای انتساب textSize = ...
+- این تغییر فقط خطای کامپایل مربوط به Paint را هدف می‌گیرد؛ سایر رفتارهای کلیدها حفظ شده‌اند.
+- نیازمند اجرای مجدد GitHub Actions برای تأیید Build کامل است.

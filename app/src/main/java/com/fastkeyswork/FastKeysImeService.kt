@@ -73,6 +73,18 @@ class FastKeysImeService : InputMethodService() {
             variants: List<String> = emptyList(), textColor: Int = navy,
             cornerMark: String? = null, action: (() -> Unit)? = null
         ): Button {
+            val toolLabels = setOf("←", "→", "↑", "↓", "Undo", "Redo", "Copy", "Paste", "All", "Select", "Select✓", "😀", "#+=", "اعراب", "Setup")
+            val section = when {
+                label in toolLabels -> "tools"
+                bg == brown -> "numbers"
+                page == PAGE_EMOJI -> "emoji"
+                page == PAGE_SYMBOLS -> "symbols"
+                else -> "letters"
+            }
+            val styledBg = prefs().getInt("appearance_${section}_bg", bg)
+            val styledText = prefs().getInt("appearance_${section}_text", textColor)
+            val styledHeight = prefs().getInt("appearance_${section}_height", 100).coerceIn(60, 150) / 100f
+            val styledSize = prefs().getInt("appearance_${section}_textSize", size.toInt().coerceIn(8, 40)).toFloat().coerceIn(8f, 40f)
             val b = object : Button(this) {
                 private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.YELLOW
@@ -87,15 +99,15 @@ class FastKeysImeService : InputMethodService() {
                 }
             }.apply {
                 text = label
-                setTextColor(textColor)
-                setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,
-                    (size * scale.coerceAtLeast(.45f)).coerceIn(8f, 64f))
+                setTextColor(styledText)
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,
+                    (styledSize * scale.coerceAtLeast(.45f)).coerceIn(8f, 64f))
                 typeface = Typeface.DEFAULT_BOLD
                 isAllCaps = false
                 minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0
                 setPadding(dp(1f), 0, dp(1f), 0)
                 val keyDrawable = GradientDrawable().apply {
-                    setColor(bg); cornerRadius = dp(8f).toFloat()
+                    setColor(styledBg); cornerRadius = dp(8f).toFloat()
                     setStroke(dp(1f), Color.rgb(214, 196, 139))
                 }
                 background = keyDrawable
@@ -118,7 +130,7 @@ class FastKeysImeService : InputMethodService() {
                             invalidate()
                         }
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                            keyDrawable.setColor(bg)
+                            keyDrawable.setColor(styledBg)
                             invalidate()
                             if (label == "←" || label == "↑" || label == "↓" || label == "→" || label == "⌫") stopRepeat()
                         }
@@ -126,7 +138,7 @@ class FastKeysImeService : InputMethodService() {
                     false
                 }
             }
-            val height = dp(50.4f * scale).coerceAtLeast(dp(22f))
+            val height = dp(50.4f * scale * styledHeight).coerceAtLeast(dp(18f))
             parent.addView(b, LinearLayout.LayoutParams(0, height, weight).apply {
                 setMargins(dp(1f), dp(1f), dp(1f), dp(1f))
             })
@@ -140,9 +152,12 @@ class FastKeysImeService : InputMethodService() {
 
         // Compact, persistent suggestion area: two half-key-height lines.
         val suggestionItems = readSuggestionItems()
+        val suggestionBg = prefs().getInt("appearance_suggestions_bg", Color.WHITE)
+        val suggestionText = prefs().getInt("appearance_suggestions_text", navy)
+        val suggestionHeight = (27f * prefs().getInt("appearance_suggestions_height", 100).coerceIn(60, 150) / 100f).toInt().coerceAtLeast(16)
         val suggestionBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(suggestionBg)
         }
         val suggestionRows = listOf(row(), row()).onEach {
             it.layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -155,7 +170,7 @@ class FastKeysImeService : InputMethodService() {
                 addView(contentRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
             }
             suggestionBox.addView(scroll, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(27f)))
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(suggestionHeight.toFloat())))
         }
         val suggestionFontSize = prefs().getInt("suggestionTextSize", 12).toFloat().coerceIn(8f, 14f)
         // Sort every item by length, then distribute alternately so BOTH lines
@@ -170,11 +185,11 @@ class FastKeysImeService : InputMethodService() {
                 gravity = Gravity.CENTER_VERTICAL or Gravity.START
                 maxLines = 1
                 includeFontPadding = false
-                setTextColor(navy)
-                this.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, suggestionFontSize)
+                setTextColor(suggestionText)
+                this.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, prefs().getInt("appearance_suggestions_textSize", suggestionFontSize.toInt()).toFloat().coerceIn(8f, 40f))
                 setPadding(0, 0, 0, 0)
                 background = GradientDrawable().apply {
-                    setColor(Color.WHITE)
+                    setColor(suggestionBg)
                     cornerRadius = dp(5f).toFloat()
                     setStroke(dp(1f), Color.rgb(205, 211, 222))
                 }
@@ -691,13 +706,28 @@ class FastKeysImeService : InputMethodService() {
         // Send the complete string through the same InputConnection used by
         // ordinary keys; if the target editor declines commitText, fall back
         // to a composing-text commit without splitting surrogate pairs or VS16.
-        val ic = currentInputConnection ?: return
+        val ic = currentInputConnection
+        if (ic == null) {
+            Toast.makeText(this, "اتصال به کادر نوشتن برقرار نیست؛ دوباره کادر متن را لمس کنید.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        // Some WebView/contenteditable editors behave better when composing text
+        // is explicitly finalized. Keep the entire grapheme sequence intact.
         ic.beginBatchEdit()
         try {
             val accepted = ic.commitText(emoji, 1)
             if (!accepted) {
                 ic.setComposingText(emoji, 1)
                 ic.finishComposingText()
+            } else {
+                ic.finishComposingText()
+            }
+        } catch (_: Exception) {
+            try {
+                ic.setComposingText(emoji, 1)
+                ic.finishComposingText()
+            } catch (_: Exception) {
+                Toast.makeText(this, "این کادر متن درج مستقیم ایموجی را نپذیرفت.", Toast.LENGTH_SHORT).show()
             }
         } finally {
             ic.endBatchEdit()

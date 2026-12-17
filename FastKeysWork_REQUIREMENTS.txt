@@ -398,3 +398,27 @@ NEEDS TESTING
 - GitHub Actions / :app:assembleDebug must be rerun to verify the reported Kotlin compilation errors are resolved.
 - Test emoji search and suggestion entry on a device.
 - No full Android build was run while preparing this patch because this environment has no Gradle executable/wrapper or configured Android SDK.
+
+USER REQUEST UPDATE (2026-12-17 — appearance controls and emoji editor compatibility)
+IMPLEMENTED IN SOURCE
+- Added a dedicated «ظاهر و اندازه بخش‌ها» area to Setup.
+- Added independent key-background and label-text color presets for Persian/English letters, numbers, symbols, emoji, toolbar, and suggestion chips.
+- Added independent height and label-size sliders for those sections; values are saved in the existing keyboard_settings preferences.
+- Preserved the existing overall keyboard scale and general text-size controls.
+- Added per-section reset controls.
+- Improved emoji insertion handling by explicitly finalizing composition after commitText and attempting a composing-text fallback if the editor rejects the initial commit; missing InputConnection now produces a user-visible message.
+
+PARTIAL / NEEDS DEVICE TESTING
+- Verify ChatGPT's current message composer accepts emoji insertion; WebView/contenteditable implementations can behave differently and cannot be fully validated without device testing.
+- Verify color and size settings independently on all six sections, including Persian and English alphabet layouts.
+- Confirm that per-section heights remain usable at minimum/maximum values and alongside the global keyboard scale.
+- Build with GitHub Actions or an Android SDK-equipped environment. Gradle is not installed in this execution environment, so assembleDebug could not be run.
+
+FILES CHANGED IN THIS UPDATE
+- app/src/main/java/com/fastkeyswork/MainActivity.kt — added the appearance and section-size settings interface, color palette dialogs, sliders, and per-section reset.
+- app/src/main/java/com/fastkeyswork/FastKeysImeService.kt — applied saved per-section styling and sizing; improved emoji InputConnection fallback and feedback.
+- FastKeysWork_REQUIREMENTS.txt — recorded implementation and device-test requirements.
+
+STRUCTURE
+- Project root remains FastKeysWork/ with no extra wrapper directory.
+- Existing package/application ID, manifest, Gradle configuration, and GitHub Actions workflow are retained.

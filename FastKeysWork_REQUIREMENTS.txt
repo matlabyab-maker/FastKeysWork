@@ -647,3 +647,25 @@ Implemented in this revision:
 Pending clarification:
 - Small number labels requested at the upper-left of the first two buttons from the left; exact numbering/placement still needs confirmation.
 Build status: not yet verified in this environment.
+
+درخواست جدید — کوچک‌سازی کلیدهای ردیف علامت‌ها (۱۷ دسامبر ۲۰۲۶)
+وضعیت: پیاده‌سازی‌شده در کد؛ نیازمند آزمایش روی دستگاه و Build واقعی.
+- عرض هر کلید علامت از ۵۶dp به حدود ۳۷٫۳dp کاهش یافت (یک‌سوم کوچک‌تر).
+- ارتفاع هدف کلید از ۵۰٫۴dp به ۳۳٫۶dp کاهش یافت (یک‌سوم کوچک‌تر)، با حفظ حداقل ارتفاع ایمن و اعمال مقیاس/تنظیم ارتفاع ظاهری.
+- اندازه نوشته/نماد از ۳۶sp به ۲۴sp کاهش یافت تا با ابعاد کوچک‌تر کلید هماهنگ باشد.
+- ارتفاع ظرف ردیف علامت‌ها از ۵۲dp به ۳۸dp کاهش یافت؛ پیمایش افقی و ترتیب ذخیره‌شده علامت‌ها حفظ می‌شود.
+
+
+USER REQUEST UPDATE (2026-12-17)
+IMPLEMENTED IN SOURCE
+- Reordered the dedicated Persian vocabulary/suggestion row so the user's requested words and phrases appear first, physically from the left. The row is explicitly left-to-right, so the first item in the priority list is the leftmost chip.
+- Preserved the exact requested order, removing repeated entries such as «اینجوری», «ترتیب», and «لیست» after their first occurrence.
+- Kept all other existing vocabulary suggestions after the prioritized group; tap-to-insert, long-press-to-remove, horizontal scrolling, and the other suggestion rows remain unchanged.
+
+PARTIAL / NEEDS DEVICE TESTING
+- Confirm on the phone that the first requested word starts at the physical left edge and that horizontal scrolling exposes the rest in the same order.
+- Run GitHub Actions / Gradle :app:assembleDebug; Gradle and Android SDK are not available in this environment.
+
+FILES CHANGED IN THIS UPDATE
+- app/src/main/java/com/fastkeyswork/FastKeysImeService.kt — prioritized the requested vocabulary words from left to right in the dedicated vocabulary row.
+- FastKeysWork_REQUIREMENTS.txt — recorded this update and device/build checks.

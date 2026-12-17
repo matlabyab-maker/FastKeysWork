@@ -381,9 +381,13 @@ class FastKeysImeService : InputMethodService() {
         }
         symbolOrder.forEach { symbol ->
             val symbolKey = key(symbolStripRow, symbol, weight = 1f, size = 36f, longAction = { repeatSymbol(symbol) }) { commit(symbol) }
-            // Make the symbol labels approximately twice their previous size while keeping every key reachable by scrolling.
-            symbolKey.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, (36f * scale.coerceAtLeast(.45f)).coerceIn(8f, 64f))
-            symbolKey.layoutParams = (symbolKey.layoutParams as LinearLayout.LayoutParams).apply { width = dp(56f); weight = 0f }
+            // Symbol keys are reduced by one third in width, height, and label size.
+            symbolKey.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, (24f * scale.coerceAtLeast(.45f)).coerceIn(8f, 64f))
+            symbolKey.layoutParams = (symbolKey.layoutParams as LinearLayout.LayoutParams).apply {
+                width = dp(37.3f)
+                height = dp(33.6f * scale * prefs().getInt("appearance_symbols_height", 100).coerceIn(60, 150) / 100f).coerceAtLeast(dp(18f))
+                weight = 0f
+            }
             symbolKey.setOnTouchListener { view, event ->
                 val drawable = view.background as? GradientDrawable
                 when (event.action) {
@@ -397,7 +401,7 @@ class FastKeysImeService : InputMethodService() {
             }
         }
         if (prefs().getBoolean("showBracketSymbolsRow", true)) {
-            root.addView(symbolScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52f)))
+            root.addView(symbolScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38f)))
         }
 
         // The number row sits directly above the alphabet and follows the active language.
@@ -1002,59 +1006,46 @@ class FastKeysImeService : InputMethodService() {
         } catch (_: Exception) { emptyList() }
     }
 
-    private fun vocabularyRowSuggestionItems(): List<String> = listOf(
-        "پروژه",
-        "ساخت",
-        "بسازش",
-        "من",
-        "تو",
-        "وارد",
-        "درون",
-        "همه",
-        "تذکر :",
-        "تنظیمات",
-        "تنظیم",
-        "لیست",
-        "کن",
-        "ردیفهای",
-        "ردیف",
-        "کلیدها",
-        "مرتب",
-        "ترتیب",
-        "چیدمان",
-        "رنگ",
-        "نمودار",
-        "پوشه",
-        "انتقال",
-        "فایلهای",
-        "فایل",
-        "سمت",
-        "؟",
-        "شرایط",
-        "فضا",
-        "اطراف",
-        "کمتر",
-        "بیشتر",
-        "کوچکترین",
-        "بزرگترین",
-        "متوسط",
-        "دارد",
-        "پایین",
-        "بالا",
-        "رد می کنم",
-        "اینجوری",
-        "نمی شود",
-        "اینجوری نباشد",
-        "همین جوری خوب است",
-        "ادامه بده",
-        "مراحل",
-        "مرحله",
-        "مناسب",
-        "تنها",
-        "فقط",
-        "عادی",
-        "کادر"
-    ).distinct()
+    private fun vocabularyRowSuggestionItems(): List<String> {
+        // User-selected words/phrases appear first, physically from the left (the row is LTR).
+        // Repeated entries in the request are kept only once, at their first position.
+        val leftFirstPriority = listOf(
+            "تنظیمات",
+            "مرتب",
+            "تنظیم",
+            "لیست",
+            "ردیفهای",
+            "ترتیب",
+            "تذکر :",
+            "پروژه",
+            "همین جوری خوب است",
+            "ادامه بده",
+            "اینجوری نباشد",
+            "اینجوری",
+            "فقط",
+            "مراحل",
+            "مرحله",
+            "رد می کنم",
+            "بزرگترین",
+            "کوچکترین",
+            "بیشتر",
+            "کمتر",
+            "اطراف",
+            "شرایط",
+            "سمت",
+            "انتقال",
+            "پوشه",
+            "نمودار",
+            "چیدمان",
+            "کلیدها"
+        )
+        val remaining = listOf(
+            "ساخت", "بسازش", "من", "تو", "وارد", "درون", "همه", "کن", "ردیف",
+            "رنگ", "فایلهای", "فایل", "؟", "فضا", "متوسط", "دارد", "پایین", "بالا",
+            "نمی شود", "مناسب", "تنها", "عادی", "کادر"
+        )
+        return (leftFirstPriority + remaining).distinct()
+    }
 
     private fun bottomRowSuggestionItems(): List<String> = listOf(
         "پاسخ Cloudflare :",

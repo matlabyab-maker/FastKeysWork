@@ -238,7 +238,7 @@ class FastKeysImeService : InputMethodService() {
             val draftView = TextView(this).apply {
                 text = if (suggestionDraft.isEmpty()) "با کلیدهای کیبورد واژه یا عبارت را وارد کنید…" else suggestionDraft.toString()
                 setTextColor(if (suggestionDraft.isEmpty()) Color.GRAY else navy)
-                textSize = 15f
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f)
                 gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
                 textDirection = View.TEXT_DIRECTION_RTL
                 maxLines = 2
@@ -247,12 +247,12 @@ class FastKeysImeService : InputMethodService() {
             editorPanel.addView(draftView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38f)))
             val editorActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             val cancelDraft = Button(this).apply {
-                text = "انصراف"; isAllCaps = false; textSize = 12f; setTextColor(navy)
+                text = "انصراف"; isAllCaps = false; setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f); setTextColor(navy)
                 background = GradientDrawable().apply { setColor(Color.rgb(239,241,244)); cornerRadius = dp(6f).toFloat() }
                 setOnClickListener { addSuggestionMode = false; suggestionDraft.clear(); refreshKeyboard() }
             }
             val saveDraft = Button(this).apply {
-                text = "ذخیره"; isAllCaps = false; textSize = 12f; setTextColor(navy)
+                text = "ذخیره"; isAllCaps = false; setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f); setTextColor(navy)
                 background = GradientDrawable().apply { setColor(Color.rgb(255,226,139)); cornerRadius = dp(6f).toFloat() }
                 setOnClickListener {
                     val value = suggestionDraft.toString().trim()

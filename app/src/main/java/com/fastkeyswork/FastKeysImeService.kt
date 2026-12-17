@@ -173,11 +173,11 @@ class FastKeysImeService : InputMethodService() {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(suggestionHeight.toFloat())))
         }
         val suggestionFontSize = prefs().getInt("suggestionTextSize", 12).toFloat().coerceIn(8f, 14f)
-        // Sort every item by length, then distribute alternately so BOTH lines
-        // begin at the left with their longest available phrase.
-        val sortedSuggestions = suggestionItems.sortedByDescending { it.length }
-        val upperSuggestions = sortedSuggestions.filterIndexed { index, _ -> index % 2 == 0 }
-        val lowerSuggestions = sortedSuggestions.filterIndexed { index, _ -> index % 2 == 1 }
+        // Preserve the user's explicit priority order, flowing left-to-right.
+        // The first row contains the first half; the second row continues the list.
+        val splitIndex = (suggestionItems.size + 1) / 2
+        val upperSuggestions = suggestionItems.take(splitIndex)
+        val lowerSuggestions = suggestionItems.drop(splitIndex)
         listOf(upperSuggestions, lowerSuggestions).forEachIndexed { rowIndex, items ->
             items.forEach { item ->
             val chip = TextView(this).apply {
@@ -895,12 +895,33 @@ class FastKeysImeService : InputMethodService() {
         val raw = preferences.getString("suggestionItemsJson", "[]") ?: "[]"
         return try {
             val array = org.json.JSONArray(raw)
-            (0 until array.length()).mapNotNull { array.optString(it).takeIf { value -> value.isNotBlank() } }.distinct()
+            val removedItems = setOf("بیارش سمت راست ردیف", "بیازش سمت چپ ردیف")
+            val savedItems = (0 until array.length())
+                .mapNotNull { array.optString(it).takeIf { value -> value.isNotBlank() } }
+                .distinct()
+                .filterNot { it.trim() in removedItems }
+            // Keep the requested phrases pinned at the beginning for existing and new installs.
+            val priorityItems = prioritySuggestionItems()
+            val items = priorityItems + savedItems.filterNot { it in priorityItems }
+            // Persist the ordering and clean removed entries from previously saved preferences.
+            if (items != savedItems) saveSuggestionItems(items)
+            items
         } catch (_: Exception) { emptyList() }
     }
 
-    private fun defaultSuggestionItems(): List<String> = listOf(
-            "ابزارت درست شد ؟",
+    private fun prioritySuggestionItems(): List<String> = listOf(
+        "ادامه این پروژه اگر ممکنه لطفاً 🦾🌹",
+        "پروژه این ساختار را بیار برای دانلود",
+        "موارد تازه برای پیگیری یا اصلاح",
+        "پاسخ Cloudflare :",
+        "ابزارت درست شد ؟",
+        "بیار دانلود",
+        "انجام بده",
+        "اصلاحش کن",
+        "کار بعدی را شروع کنید"
+    )
+
+    private fun defaultSuggestionItems(): List<String> = prioritySuggestionItems() + listOf(
             "لطفاً درستش کن",
             "حالا بیا این کار را انجام بده",
             "آفرین به شما",
@@ -917,7 +938,6 @@ class FastKeysImeService : InputMethodService() {
             "چطور",
             "چجور",
             "چکار کنم ؟",
-            "ادامه این پروژه اگر ممکنه لطفاً 🦾🌹",
             "همه را",
             "همه",
             "تا اینجا",
@@ -936,7 +956,6 @@ class FastKeysImeService : InputMethodService() {
             "پیدا",
             "پنهان",
             "موارد",
-            "موارد تازه برای پیگیری یا اصلاح",
             "فارسی",
             "انگلیسی",
             "تاریخچه",
@@ -997,8 +1016,6 @@ class FastKeysImeService : InputMethodService() {
             "همراه",
             "بسازش",
             "بساز",
-            "بیار دانلود",
-            "پروژه این ساختار را بیار برای دانلود",
             "خالی",
             "فضای خالی",
             "مخزن ها",
@@ -1014,19 +1031,15 @@ class FastKeysImeService : InputMethodService() {
             "بین",
             "چپ",
             "راست",
-            "بیازش سمت چپ ردیف",
-            "بیارش سمت راست ردیف",
             "عمودی افقی",
             "تکمیل",
             "ناتمام",
             "است هست",
             "موجود",
-            "پاسخ Cloudflare :",
             "زیر",
             "دور",
             "زودتر",
             "کارش",
-            "انجام بده",
             "نساز",
             "پاک کن",
             "حذف کن",

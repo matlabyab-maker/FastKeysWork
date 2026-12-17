@@ -8,7 +8,7 @@ IMPLEMENTED IN SOURCE
 - Reordered cursor controls into adjacent horizontal pairs: left/right, then up/down.
 - Moved Shift one alphabet row higher, to the left edge of the second alphabet row.
 - Updated Ctrl shortcut event metadata for Undo (Ctrl+Z) and Redo (Ctrl+Y), including the Ctrl modifier state on the character key events.
-- Kept the user's 134 Persian/English default suggestion items, including complete phrases, punctuation, and emoji; duplicate entries are removed without overwriting previously saved custom suggestions.
+- Removed the exact suggestions «بیارش سمت راست ردیف» and «بیازش سمت چپ ردیف» from the default list and automatically purged them from previously saved suggestion preferences; all other suggestions and custom entries are preserved.
 - Kept the two-row horizontally scrollable suggestion area. Each row is exactly 25dp high; suggestion text is one line and chip widths adapt to phrase length and configured suggestion font size, so the number of visible sections adapts to the available width.
 - Moved the number row directly above the alphabet rows. Persian mode displays Persian digits (۱۲۳۴۵۶۷۸۹۰); English mode displays English digits (1234567890).
 - Applied staggered QWERTY-style row offsets to the English alphabet and staggered row spacing to the Persian alphabet layout.
@@ -38,6 +38,8 @@ PARTIAL / NEEDS DEVICE TESTING
 - Run GitHub Actions / Gradle :app:assembleDebug and install the resulting APK for device testing. A Gradle build was not run in this environment because Gradle and an Android SDK platform installation were unavailable.
 
 FILES CHANGED IN THIS UPDATE
+- `app/src/main/java/com/fastkeyswork/FastKeysImeService.kt` — removed the two requested suggestion phrases and added a one-time-safe cleanup path for existing saved lists (applied whenever the list is read).
+- `FastKeysWork_REQUIREMENTS.txt` — documented the change.
 - app/src/main/java/com/fastkeyswork/FastKeysImeService.kt
   Updated alphabet/number layout, Shift, key sizing, yellow touch feedback, bottom punctuation and Space/Enter placement, quotation mark variants, cursor-arrow order, Ctrl+Z/Ctrl+Y shortcuts, period variants popup, symbol color shapes, and emoji folder icons.
 - app/src/main/java/com/fastkeyswork/MainActivity.kt
@@ -125,6 +127,8 @@ PARTIAL / NEEDS DEVICE TESTING
 - Run GitHub Actions / Gradle :app:assembleDebug and install the APK. Build/device testing has not been run in this environment.
 
 FILES CHANGED IN THIS UPDATE
+- `app/src/main/java/com/fastkeyswork/FastKeysImeService.kt` — removed the two requested suggestion phrases and added a one-time-safe cleanup path for existing saved lists (applied whenever the list is read).
+- `FastKeysWork_REQUIREMENTS.txt` — documented the change.
 - app/src/main/java/com/fastkeyswork/FastKeysImeService.kt
 - FastKeysWork_REQUIREMENTS.txt
 
@@ -415,6 +419,8 @@ PARTIAL / NEEDS DEVICE TESTING
 - Build with GitHub Actions or an Android SDK-equipped environment. Gradle is not installed in this execution environment, so assembleDebug could not be run.
 
 FILES CHANGED IN THIS UPDATE
+- `app/src/main/java/com/fastkeyswork/FastKeysImeService.kt` — removed the two requested suggestion phrases and added a one-time-safe cleanup path for existing saved lists (applied whenever the list is read).
+- `FastKeysWork_REQUIREMENTS.txt` — documented the change.
 - app/src/main/java/com/fastkeyswork/MainActivity.kt — added the appearance and section-size settings interface, color palette dialogs, sliders, and per-section reset.
 - app/src/main/java/com/fastkeyswork/FastKeysImeService.kt — applied saved per-section styling and sizing; improved emoji InputConnection fallback and feedback.
 - FastKeysWork_REQUIREMENTS.txt — recorded implementation and device-test requirements.
@@ -422,3 +428,10 @@ FILES CHANGED IN THIS UPDATE
 STRUCTURE
 - Project root remains FastKeysWork/ with no extra wrapper directory.
 - Existing package/application ID, manifest, Gradle configuration, and GitHub Actions workflow are retained.
+
+## به‌روزرسانی ترتیب پیشنهادها — 2026-12-17
+- انجام شد: عبارت‌های «ادامه این پروژه اگر ممکنه لطفاً 🦾🌹»، «پروژه این ساختار را بیار برای دانلود»، «موارد تازه برای پیگیری یا اصلاح»، «پاسخ Cloudflare :»، «ابزارت درست شد ؟»، «بیار دانلود»، «انجام بده»، «اصلاحش کن» و «کار بعدی را شروع کنید» به ابتدای فهرست پیشنهادها منتقل شدند.
+- انجام شد: ترتیب نمایش پیشنهادها دیگر بر اساس طول عبارت مرتب نمی‌شود؛ ترتیب ذخیره‌شده از چپ به راست حفظ می‌شود و ردیف دوم ادامه ردیف اول است.
+- انجام شد: اولویت‌بندی برای نصب‌های قبلی نیز هنگام خواندن پیشنهادها اعمال و در حافظه محلی ذخیره می‌شود.
+- حفظ شد: عبارت‌های حذف‌شده قبلی «بیارش سمت راست ردیف» و «بیازش سمت چپ ردیف» همچنان از فهرست پاک‌سازی می‌شوند.
+- نیازمند آزمایش: نمایش واقعی دو ردیف در دستگاه و Build نهایی با GitHub Actions.

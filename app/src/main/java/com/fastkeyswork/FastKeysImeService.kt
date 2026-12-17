@@ -38,7 +38,8 @@ class FastKeysImeService : InputMethodService() {
     private var repeatTask: Runnable? = null
     private var suggestionsPopup: PopupWindow? = null
     private var hideMenuPopup: PopupWindow? = null
-    private var addSuggestionPopup: PopupWindow? = null
+    private var addSuggestionMode = false
+    private var suggestionDraft = StringBuilder()
 
     companion object {
         private const val PAGE_LETTERS = 0
@@ -221,14 +222,60 @@ class FastKeysImeService : InputMethodService() {
                     cornerRadius = dp(5f).toFloat()
                 }, null
             )
-            setOnClickListener { addSuggestionDialog(this) }
+            setOnClickListener { addSuggestionMode = true; suggestionDraft.clear(); refreshKeyboard() }
         }
         suggestionRows[1].addView(addSuggestion, LinearLayout.LayoutParams(dp(34f), ViewGroup.LayoutParams.MATCH_PARENT))
-        if (prefs().getBoolean("showSuggestionBar", true)) root.addView(suggestionBox)
+        if (addSuggestionMode) {
+            val editorPanel = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(8f), dp(5f), dp(8f), dp(5f))
+                background = GradientDrawable().apply {
+                    setColor(Color.WHITE)
+                    cornerRadius = dp(8f).toFloat()
+                    setStroke(dp(1f), Color.rgb(120, 157, 151))
+                }
+            }
+            val draftView = TextView(this).apply {
+                text = if (suggestionDraft.isEmpty()) "با کلیدهای کیبورد واژه یا عبارت را وارد کنید…" else suggestionDraft.toString()
+                setTextColor(if (suggestionDraft.isEmpty()) Color.GRAY else navy)
+                textSize = 15f
+                gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
+                textDirection = View.TEXT_DIRECTION_RTL
+                maxLines = 2
+                setPadding(dp(5f), 0, dp(5f), dp(4f))
+            }
+            editorPanel.addView(draftView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38f)))
+            val editorActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val cancelDraft = Button(this).apply {
+                text = "انصراف"; isAllCaps = false; textSize = 12f; setTextColor(navy)
+                background = GradientDrawable().apply { setColor(Color.rgb(239,241,244)); cornerRadius = dp(6f).toFloat() }
+                setOnClickListener { addSuggestionMode = false; suggestionDraft.clear(); refreshKeyboard() }
+            }
+            val saveDraft = Button(this).apply {
+                text = "ذخیره"; isAllCaps = false; textSize = 12f; setTextColor(navy)
+                background = GradientDrawable().apply { setColor(Color.rgb(255,226,139)); cornerRadius = dp(6f).toFloat() }
+                setOnClickListener {
+                    val value = suggestionDraft.toString().trim()
+                    if (value.isNotEmpty()) {
+                        val items = readSuggestionItems().toMutableList()
+                        if (value !in items) {
+                            items.add(value); saveSuggestionItems(items)
+                            Toast.makeText(this@FastKeysImeService, "عبارت پیشنهادی ذخیره شد", Toast.LENGTH_SHORT).show()
+                        } else Toast.makeText(this@FastKeysImeService, "این عبارت قبلاً ذخیره شده است", Toast.LENGTH_SHORT).show()
+                        addSuggestionMode = false; suggestionDraft.clear(); refreshKeyboard()
+                    } else Toast.makeText(this@FastKeysImeService, "ابتدا با کلیدهای کیبورد چیزی بنویسید", Toast.LENGTH_SHORT).show()
+                }
+            }
+            editorActions.addView(cancelDraft, LinearLayout.LayoutParams(0, dp(38f), 1f).apply { marginEnd = dp(5f) })
+            editorActions.addView(saveDraft, LinearLayout.LayoutParams(0, dp(38f), 1f).apply { marginStart = dp(5f) })
+            editorPanel.addView(editorActions)
+            root.addView(editorPanel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        } else if (prefs().getBoolean("showSuggestionBar", true)) root.addView(suggestionBox)
 
         val tools = row()
         listOf("←", "→", "↑", "↓").forEach { arrow ->
-            key(tools, arrow, .62f, size = 23f,
+            // Make cursor arrows visibly larger than the neighboring tool keys.
+            key(tools, arrow, 1.0f, size = 29f,
                 longAction = { repeatArrow(arrow) }, action = { moveCursor(arrow) })
         }
         key(tools, "Undo", .76f, size = 12f) { sendShortcut(android.view.KeyEvent.KEYCODE_Z) }
@@ -265,6 +312,9 @@ class FastKeysImeService : InputMethodService() {
             val params = child.layoutParams as LinearLayout.LayoutParams
             params.width = (resources.displayMetrics.widthPixels * params.weight / originalToolsWeight).toInt().coerceAtLeast(dp(24f))
             params.weight = 0f
+            if (i in 0..3) {
+                params.height = dp(58f * scale).coerceAtLeast(dp(30f))
+            }
             child.layoutParams = params
         }
         val toolsScroll = HorizontalScrollView(this).apply {
@@ -273,7 +323,7 @@ class FastKeysImeService : InputMethodService() {
             addView(tools, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
         if (prefs().getBoolean("showCopyToolsRow", true)) {
-            root.addView(toolsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52f)))
+            root.addView(toolsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60f * scale).coerceAtLeast(dp(40f))))
         }
 
         // Compact symbol row: calculator, paired marks and frequently used operators stay together at the left.
@@ -715,6 +765,7 @@ class FastKeysImeService : InputMethodService() {
     }
 
     private fun commitEmoji(emoji: String) {
+        if (addSuggestionMode) { suggestionDraft.append(emoji); refreshKeyboard(); return }
         // Emoji are Unicode grapheme sequences (often multiple code points).
         // Send the complete string through the same InputConnection used by
         // ordinary keys; if the target editor declines commitText, fall back
@@ -831,71 +882,6 @@ class FastKeysImeService : InputMethodService() {
         }
     }
 
-    private fun addSuggestionDialog(anchor: View) {
-        // An anchored PopupWindow uses the keyboard view's valid window token.
-        // This avoids the detached-dialog window crash seen from the old AlertDialog path.
-        addSuggestionPopup?.dismiss()
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(10f), dp(10f), dp(10f), dp(10f))
-            background = GradientDrawable().apply {
-                setColor(Color.WHITE)
-                cornerRadius = dp(12f).toFloat()
-                setStroke(dp(1f), Color.LTGRAY)
-            }
-        }
-        val input = android.widget.EditText(this).apply {
-            hint = "واژه یا جمله پیشنهادی"
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f)
-            setSingleLine(true)
-            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
-            setPadding(dp(8f), dp(7f), dp(8f), dp(7f))
-        }
-        panel.addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52f)))
-        val actions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
-        }
-        val cancel = Button(this).apply {
-            text = "انصراف"
-            isAllCaps = false
-            setOnClickListener { addSuggestionPopup?.dismiss() }
-        }
-        val save = Button(this).apply {
-            text = "ذخیره"
-            isAllCaps = false
-            setOnClickListener {
-                val value = input.text.toString().trim()
-                if (value.isNotEmpty()) {
-                    val items = readSuggestionItems().toMutableList()
-                    if (!items.contains(value)) items.add(value)
-                    saveSuggestionItems(items)
-                    addSuggestionPopup?.dismiss()
-                    refreshKeyboard()
-                } else {
-                    input.error = "ابتدا یک واژه یا جمله بنویسید"
-                }
-            }
-        }
-        actions.addView(cancel)
-        actions.addView(save)
-        panel.addView(actions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50f)))
-        addSuggestionPopup = PopupWindow(
-            panel, (resources.displayMetrics.widthPixels - dp(24f)).coerceAtLeast(dp(220f)),
-            ViewGroup.LayoutParams.WRAP_CONTENT, true
-        ).apply {
-            elevation = dp(12f).toFloat()
-            isOutsideTouchable = true
-            isTouchable = true
-            setBackgroundDrawable(GradientDrawable().apply { setColor(Color.TRANSPARENT) })
-            inputMethodMode = PopupWindow.INPUT_METHOD_NEEDED
-            softInputMode = android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-            // Center the editor inside the keyboard window instead of positioning it
-            // with a large negative dropdown offset that can place it off-screen.
-            showAtLocation(anchor.rootView, Gravity.CENTER, 0, 0)
-        }
-        input.requestFocus()
-    }
 
     private fun readSuggestionItems(): List<String> {
         val preferences = prefs()
@@ -959,7 +945,7 @@ class FastKeysImeService : InputMethodService() {
     private fun prioritySuggestionItems(): List<String> = listOf(
         "ادامه این پروژه اگر ممکنه لطفاً 🦾🌹",
         "پروژه این ساختار را بیار برای دانلود",
-        "موارد تازه برای پیگیری یا اصلاح",
+        "حالا بیا این کار را انجام بده :",
         "پاسخ Cloudflare :",
         "ابزارت درست شد ؟",
         "بیار دانلود",
@@ -1099,7 +1085,7 @@ class FastKeysImeService : InputMethodService() {
     private fun saveSuggestionItems(items: List<String>) {
         val array = org.json.JSONArray()
         items.map { it.trim() }
-            .filter { it.isNotEmpty() && it.any { ch -> ch.isWhitespace() } }
+            .filter { it.isNotEmpty() }
             .distinct()
             .sortedByDescending { it.length }
             .forEach { array.put(it) }
@@ -1108,12 +1094,22 @@ class FastKeysImeService : InputMethodService() {
 
     private fun refreshKeyboard() { setInputView(buildKeyboard()) }
     private fun commit(s: String) {
+        if (addSuggestionMode) {
+            suggestionDraft.append(s)
+            refreshKeyboard()
+            return
+        }
         val connection = currentInputConnection ?: return
         connection.beginBatchEdit()
         connection.commitText(s, 1)
         connection.endBatchEdit()
     }
     private fun deleteOne() {
+        if (addSuggestionMode) {
+            if (suggestionDraft.isNotEmpty()) suggestionDraft.deleteCharAt(suggestionDraft.length - 1)
+            refreshKeyboard()
+            return
+        }
         val ic = currentInputConnection ?: return
         val selected = ic.getSelectedText(0)
         if (!selected.isNullOrEmpty()) ic.commitText("", 1)
@@ -1138,6 +1134,9 @@ class FastKeysImeService : InputMethodService() {
     }
 
     private fun deleteWord() {
+        if (addSuggestionMode) {
+            suggestionDraft.clear(); refreshKeyboard(); return
+        }
         val ic = currentInputConnection ?: return
         val selected = ic.getSelectedText(0)
         if (!selected.isNullOrEmpty()) ic.commitText("", 1) else ic.deleteSurroundingText(30, 0)

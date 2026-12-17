@@ -464,3 +464,47 @@ NEEDS VERIFICATION
 - On the target phone, tap Hide and verify the menu stays open until an option is selected or the outside area is tapped.
 - Verify all four Hide options persist and do not dismiss the keyboard or steal input focus.
 - Full Android build was not run during this patch: Gradle, kotlinc, and Android SDK are not installed in this environment.
+
+============================================================
+Patch continuation — 2026-12-17 (Suggestion editor UI)
+============================================================
+IMPLEMENTED IN SOURCE
+- Reworked the add-suggestion popup with a visible title, a clearly outlined input field, stronger text/hint contrast, and larger separated action buttons.
+- Set explicit RTL text direction and right alignment for Persian input while retaining support for English text.
+- Kept the editor single-line so complete words and phrases can be entered without the popup growing unpredictably.
+- Added feedback for successful saves and duplicate phrases; empty input remains in the dialog and shows a validation error.
+- Kept the popup focusable and centered in the keyboard window so the input can receive text.
+
+NEEDS VERIFICATION
+- Install the APK and verify the input field is clearly visible and accepts Persian and English text.
+- Verify Save adds the phrase to the suggestion strip, duplicate entries are not added, and Cancel closes without saving.
+- Full Android build was not run in this environment because Gradle and the Android SDK are unavailable.
+
+
+==================== اصلاحیه 2026-12-17: کادر افزودن عبارت پیشنهادی ====================
+
+پیاده‌سازی‌شده در این نسخه:
+- پنجره شناور افزودن عبارت که روی کلیدهای کیبورد را می‌پوشاند حذف شد.
+- حالت افزودن عبارت اکنون به‌صورت یک نوار داخلی در بالای کلیدها نمایش داده می‌شود؛ خود کلیدهای کیبورد هم‌زمان قابل استفاده می‌مانند.
+- متن واردشده با لمس کلیدهای همین کیبورد در پیش‌نمایش داخلی جمع‌آوری می‌شود؛ برای این کار EditText یا صفحه‌کلید دوم باز نمی‌شود.
+- کلیدهای حذف، فاصله، حروف، نشانه‌ها و ایموجی در حالت افزودن، پیش‌نویس را ویرایش می‌کنند.
+- دکمه‌های ذخیره و انصراف در همان نوار داخلی قرار دارند.
+- ذخیره واژه تکی و عبارت چندکلمه‌ای مجاز شد؛ موارد خالی و تکراری ذخیره نمی‌شوند.
+
+نیازمند آزمایش روی دستگاه:
+- بررسی چیدمان نوار داخلی در اندازه‌های مختلف کیبورد و صفحه‌نمایش.
+- اجرای Build با GitHub Actions و تأیید نصب و تایپ واقعی.
+
+وضعیت: اصلاح کد انجام شد؛ Build دستگاهی/Gradle در این محیط اجرا و تأیید نشده است.
+
+
+## جایگزینی عبارت‌های پیشنهادی — 2026-12-17
+- انجام شد: «موارد تازه برای پیگیری یا اصلاح» با «حالا بیا این کار را انجام بده» جایگزین شد.
+- انجام شد: عبارت موجود «حالا بیا این کار را انجام بده» با «حالا بیا این کار را انجام بده :» جایگزین شد.
+
+
+## بزرگ‌تر کردن چهار کلید جهت‌نما — 2026-12-17
+- انجام شد: عرض چهار کلید ←، →، ↑ و ↓ نسبت به کلیدهای هم‌ردیف افزایش یافت.
+- انجام شد: اندازه نوشته فلش‌ها از ۲۳ به ۲۹sp افزایش یافت.
+- انجام شد: ارتفاع چهار کلید جهت‌نما و فضای ردیف ابزار متناسب افزایش یافت؛ ارتفاع کلیدهای دیگر این ردیف تغییر نکرد.
+- نیازمند آزمایش: بررسی چیدمان در اندازه‌های مختلف صفحه و مقیاس کیبورد.

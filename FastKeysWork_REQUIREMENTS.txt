@@ -321,3 +321,25 @@ FILES CHANGED
 - اصلاح شد: استفاده مستقیم از Paint.setTextSize(dp(9f).toFloat()) به‌جای انتساب textSize = ...
 - این تغییر فقط خطای کامپایل مربوط به Paint را هدف می‌گیرد؛ سایر رفتارهای کلیدها حفظ شده‌اند.
 - نیازمند اجرای مجدد GitHub Actions برای تأیید Build کامل است.
+
+
+تغییرات تازه رابط کاربری:
+- زمینه نوار پیشنهادها سفید شد و هر جمله/کلمه پیشنهادی در کادر سفید با حاشیه ظریف نمایش داده می‌شود.
+- علامت گوشه کلیدهای عددی بزرگ‌تر و زرد شد؛ لمس کوتاه همچنان عدد و نگه‌داشتن همچنان علامت را وارد می‌کند.
+- عرض کلید Hide از ۰٫۷۲ به ۰٫۴۸ وزن تغییر کرد (دو سوم اندازه قبلی).
+- کلید تغییر زبان کمی کوچک‌تر شد.
+- کلید مستقل «:» بلافاصله بعد از Hide و پیش از نقطه اضافه شد.
+
+نیازمند آزمون روی دستگاه:
+- خوانایی کادرهای پیشنهاد در اندازه‌های مختلف کیبورد.
+- جای‌گیری کلیدهای پایین در عرض صفحه‌های کوچک.
+- عملکرد تایپ «:» با کلید جدید.
+
+
+USER REQUEST UPDATE (alphabet text color)
+IMPLEMENTED IN SOURCE
+- Changed Persian and English alphabet-letter key labels to a lighter navy blue (RGB 65, 84, 132). Other key labels retain their existing colors.
+
+NEEDS DEVICE TESTING
+- Check alphabet-label contrast and readability on the target device and selected keyboard scale.
+- Run GitHub Actions / Gradle :app:assembleDebug; build verification is still required.

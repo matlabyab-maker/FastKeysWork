@@ -27,6 +27,7 @@ class FastKeysImeService : InputMethodService() {
     private var selectionMode = false
     private var page = PAGE_LETTERS
     private val navy = Color.rgb(16, 43, 101)
+    private val alphabetLightNavy = Color.rgb(65, 84, 132)
     private val cream = Color.rgb(255, 244, 185)
     private val brown = Color.rgb(183, 132, 79)
     private val blue = Color.rgb(157, 215, 255)
@@ -72,14 +73,14 @@ class FastKeysImeService : InputMethodService() {
         ): Button {
             val b = object : Button(this) {
                 private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = navy
-                    setTextSize(dp(9f).toFloat())
+                    color = Color.YELLOW
+                    setTextSize(dp(13f).toFloat())
                     typeface = Typeface.DEFAULT_BOLD
                 }
                 override fun onDraw(canvas: Canvas) {
                     super.onDraw(canvas)
                     cornerMark?.let { mark ->
-                        canvas.drawText(mark, dp(4f).toFloat(), dp(11f).toFloat(), markPaint)
+                        canvas.drawText(mark, dp(4f).toFloat(), dp(15f).toFloat(), markPaint)
                     }
                 }
             }.apply {
@@ -139,7 +140,7 @@ class FastKeysImeService : InputMethodService() {
         val suggestionItems = readSuggestionItems()
         val suggestionBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(224, 230, 240))
+            setBackgroundColor(Color.WHITE)
         }
         val suggestionRows = listOf(row(), row()).onEach {
             it.layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -170,7 +171,12 @@ class FastKeysImeService : InputMethodService() {
                 setTextColor(navy)
                 this.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, suggestionFontSize)
                 setPadding(0, 0, 0, 0)
-                background = null
+                background = GradientDrawable().apply {
+                    setColor(Color.WHITE)
+                    cornerRadius = dp(5f).toFloat()
+                    setStroke(dp(1f), Color.rgb(205, 211, 222))
+                }
+                setPadding(dp(5f), 0, dp(5f), 0)
                 setOnClickListener { commit(item) }
                 setOnLongClickListener {
                     val updated = readSuggestionItems().toMutableList()
@@ -346,7 +352,7 @@ class FastKeysImeService : InputMethodService() {
                         val upperMode = shifted || capsLocked
                         val ch = if (english && !upperMode) raw.lowercase() else raw
                         val variants = variantsFor(ch, english)
-                        key(r, ch, action = {
+                        key(r, ch, textColor = alphabetLightNavy, action = {
                             commit(if (english && (shifted || capsLocked)) ch.uppercase() else ch)
                             if (english && shifted && !capsLocked) {
                                 shifted = false
@@ -394,15 +400,16 @@ class FastKeysImeService : InputMethodService() {
         }
 
         val bottom = row()
-        val languageKey = key(bottom, if (english) "EN" else "فا", .92f, blue, 14f) {
+        val languageKey = key(bottom, if (english) "EN" else "فا", .75f, blue, 13f) {
             english = !english; page = PAGE_LETTERS; refreshKeyboard()
         }
         var hideAnchor: View = languageKey
-        hideAnchor = key(bottom, "Hide", .72f, Color.rgb(215, 225, 242), 11f) {
+        hideAnchor = key(bottom, "Hide", .48f, Color.rgb(215, 225, 242), 11f) {
             showHideMenu(hideAnchor)
         }
         if (page != PAGE_LETTERS) key(bottom, "⌫", .82f, red, 21f, longAction = { repeatDelete() }) { deleteOne() }
-        // The period is now on the opposite side of Space, as requested.
+        key(bottom, ":", .54f, cream, 19f) { commit(":") }
+        // The dedicated colon key sits immediately before the period key.
         key(bottom, ".", .66f, cream, 20f, variants = variantsFor(".", english)) { commit(".") }
         key(bottom, "فاصله", 2.0f, cream, 14f) { commit(" ") }
         key(bottom, "،", .58f, cream, 19f) { commit("،") }

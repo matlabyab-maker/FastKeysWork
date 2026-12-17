@@ -34,6 +34,10 @@ class FastKeysImeService : InputMethodService() {
     private var suggestionsPopup: PopupWindow? = null
     private var hideMenuPopup: PopupWindow? = null
     private var addSuggestionPopup: PopupWindow? = null
+    private var aiSuggestions: List<String> = emptyList()
+    private var aiRequestTask: Runnable? = null
+    private var aiRequestGeneration = 0
+    private var lastAiRequestedText: String = ""
 
     companion object {
         private const val PAGE_LETTERS = 0
@@ -138,11 +142,12 @@ class FastKeysImeService : InputMethodService() {
         val suggestionFontSize = prefs().getInt("suggestionTextSize", 12).toFloat().coerceIn(8f, 14f)
         val maxChipWidth = (resources.displayMetrics.widthPixels * .62f).toInt().coerceAtLeast(dp(90f))
         // Put complete phrases on the upper line, longest first from the left.
-        // Single words stay on the lower line; the user's saved items remain intact.
-        val orderedSuggestions = suggestionItems.sortedWith(
-            compareByDescending<String> { item -> item.any { ch -> ch.isWhitespace() } }
-                .thenByDescending { if (it.any(Char::isWhitespace)) it.length else 0 }
-        )
+        // Saved phrases stay on the upper line; AI suggestions use the lower line when available.
+        val savedPhrases = suggestionItems.filter { it.any(Char::isWhitespace) }
+            .sortedByDescending { it.length }
+        val lowerSuggestions = if (aiSuggestions.isNotEmpty()) aiSuggestions
+            else suggestionItems.filterNot { it.any(Char::isWhitespace) }
+        val orderedSuggestions = savedPhrases + lowerSuggestions
         orderedSuggestions.forEachIndexed { index, item ->
             val calculatedChipWidth = (item.length * suggestionFontSize * .56f * resources.displayMetrics.density + dp(12f))
                 .toInt().coerceIn(dp(42f), maxChipWidth)
@@ -167,7 +172,7 @@ class FastKeysImeService : InputMethodService() {
                     refreshKeyboard(); true
                 }
             }
-            val destinationRow = if (item.any { it.isWhitespace() }) suggestionRows[0] else suggestionRows[1]
+            val destinationRow = if (index < savedPhrases.size) suggestionRows[0] else suggestionRows[1]
             destinationRow.addView(chip, LinearLayout.LayoutParams(
                 calculatedChipWidth, ViewGroup.LayoutParams.MATCH_PARENT).apply {
                 setMargins(dp(1f), dp(1f), dp(1f), dp(1f))
@@ -557,11 +562,9 @@ class FastKeysImeService : InputMethodService() {
     }
 
     private fun addSuggestionDialog(anchor: View) {
-        // Use an anchored popup tied to the live IME window. Posting the show
-        // operation avoids attempting to attach a popup while the keyboard
-        // hierarchy is still being laid out, which can cause BadToken crashes.
+        // An anchored PopupWindow uses the keyboard view's valid window token.
+        // This avoids the detached-dialog window crash seen from the old AlertDialog path.
         addSuggestionPopup?.dismiss()
-
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10f), dp(10f), dp(10f), dp(10f))
@@ -579,7 +582,6 @@ class FastKeysImeService : InputMethodService() {
             setPadding(dp(8f), dp(7f), dp(8f), dp(7f))
         }
         panel.addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52f)))
-
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END
@@ -608,39 +610,81 @@ class FastKeysImeService : InputMethodService() {
         actions.addView(cancel)
         actions.addView(save)
         panel.addView(actions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50f)))
-
-        val popup = PopupWindow(
-            panel,
-            (resources.displayMetrics.widthPixels - dp(24f)).coerceAtLeast(dp(220f)),
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            true
+        addSuggestionPopup = PopupWindow(
+            panel, (resources.displayMetrics.widthPixels - dp(24f)).coerceAtLeast(dp(220f)),
+            ViewGroup.LayoutParams.WRAP_CONTENT, true
         ).apply {
             elevation = dp(12f).toFloat()
             isOutsideTouchable = true
             setBackgroundDrawable(GradientDrawable().apply { setColor(Color.TRANSPARENT) })
             inputMethodMode = PopupWindow.INPUT_METHOD_NEEDED
-            softInputMode = android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-            setOnDismissListener {
-                if (addSuggestionPopup === this) addSuggestionPopup = null
-            }
+            showAsDropDown(anchor, -dp(90f), -anchor.height - dp(120f))
         }
-        addSuggestionPopup = popup
+        input.requestFocus()
+    }
 
-        anchor.post {
-            if (addSuggestionPopup !== popup || !anchor.isAttachedToWindow || anchor.windowToken == null) {
-                popup.dismiss()
-                return@post
+    private fun scheduleAiSuggestions() {
+        if (!prefs().getBoolean("aiSuggestionsEnabled", false)) {
+            aiRequestTask?.let { handler.removeCallbacks(it) }
+            aiRequestTask = null
+            aiRequestGeneration++
+            lastAiRequestedText = ""
+            if (aiSuggestions.isNotEmpty()) { aiSuggestions = emptyList(); refreshKeyboard() }
+            return
+        }
+        val endpoint = prefs().getString("aiEndpoint", "")?.trim().orEmpty()
+        if (endpoint.isBlank()) {
+            aiRequestTask?.let { handler.removeCallbacks(it) }
+            aiRequestTask = null
+            aiRequestGeneration++
+            lastAiRequestedText = ""
+            if (aiSuggestions.isNotEmpty()) { aiSuggestions = emptyList(); refreshKeyboard() }
+            return
+        }
+        val currentText = currentInputConnection?.getTextBeforeCursor(240, 0)?.toString().orEmpty()
+        val text = currentText.trim()
+        if (text.length < 2) {
+            aiRequestTask?.let { handler.removeCallbacks(it) }
+            aiRequestTask = null
+            aiRequestGeneration++
+            lastAiRequestedText = ""
+            if (aiSuggestions.isNotEmpty()) {
+                aiSuggestions = emptyList()
+                refreshKeyboard()
             }
-            try {
-                popup.showAsDropDown(anchor, -dp(90f), -anchor.height - dp(120f))
-                input.requestFocus()
-            } catch (_: android.view.WindowManager.BadTokenException) {
-                popup.dismiss()
-                Toast.makeText(this, "پنجره افزودن پیشنهاد باز نشد؛ دوباره تلاش کنید.", Toast.LENGTH_SHORT).show()
-            } catch (_: IllegalStateException) {
-                popup.dismiss()
+            return
+        }
+        if (text == lastAiRequestedText) return
+        aiRequestTask?.let { handler.removeCallbacks(it) }
+        val task = Runnable {
+            val generation = ++aiRequestGeneration
+            lastAiRequestedText = text
+            FastKeysAiClient.requestSuggestions(endpoint, text) { result ->
+                if (generation != aiRequestGeneration) return@requestSuggestions
+                val latestText = currentInputConnection?.getTextBeforeCursor(240, 0)?.toString().orEmpty().trim()
+                if (latestText != text) return@requestSuggestions
+                result.onSuccess { suggestions ->
+                    aiSuggestions = suggestions
+                    refreshKeyboard()
+                }.onFailure {
+                    if (aiSuggestions.isNotEmpty()) {
+                        aiSuggestions = emptyList()
+                        refreshKeyboard()
+                    }
+                }
+                // On failure, saved local suggestions remain visible; no popup interrupts typing.
             }
         }
+        aiRequestTask = task
+        handler.postDelayed(task, 700L)
+    }
+
+    override fun onUpdateSelection(
+        oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int,
+        candidatesStart: Int, candidatesEnd: Int
+    ) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        scheduleAiSuggestions()
     }
 
     private fun readSuggestionItems(): List<String> {
@@ -811,6 +855,7 @@ class FastKeysImeService : InputMethodService() {
         connection.beginBatchEdit()
         connection.commitText(s, 1)
         connection.endBatchEdit()
+        scheduleAiSuggestions()
     }
     private fun deleteOne() {
         val ic = currentInputConnection ?: return
@@ -891,9 +936,11 @@ class FastKeysImeService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         stopRepeat()
+        aiRequestTask?.let { handler.removeCallbacks(it) }
+        aiRequestTask = null
+        aiRequestGeneration++
+        lastAiRequestedText = ""
         suggestionsPopup?.dismiss()
-        addSuggestionPopup?.dismiss()
-        hideMenuPopup?.dismiss()
         super.onFinishInputView(finishingInput)
     }
 }

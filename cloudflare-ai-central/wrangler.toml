@@ -1,0 +1,15 @@
+name = "ai-central-service"
+main = "index.js"
+compatibility_date = "2026-12-17"
+workers_dev = true
+
+[ai]
+binding = "AI"
+
+# Edge rate limit: 20 requests per IP per 60 seconds (approximate, per Cloudflare location).
+[[ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "6171204"
+[ratelimits.simple]
+limit = 20
+period = 60

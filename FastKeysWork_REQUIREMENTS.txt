@@ -221,25 +221,49 @@ NEEDS VERIFICATION
 - README_FA.md
 
 
-USER REQUEST UPDATE (2026-12-17, continued)
-IMPLEMENTED IN SOURCE
-- Hardened the suggestion-row + popup: opening is posted until the key is attached to the live keyboard window; invalid/stale window tokens are checked before display.
-- Added guarded handling for Android popup-window attachment failures, with a short Persian retry message instead of an application crash.
-- Popup references are cleared on dismissal, and the Add Suggestion, Hide, and character-variant popups are dismissed when the keyboard input view finishes.
-- Preserved the existing symbol row sizing (32dp row height, 48dp symbol touch targets) and the requested left-to-right, longest-first phrase ordering.
-- Preserved the period key on the opposite side of Space and all existing saved suggestions.
+AI CENTRAL SERVICE INTEGRATION — 2026-12-17
+IMPLEMENTED IN SOURCE (NOT DEPLOYED)
+- Added a standalone Cloudflare Worker under cloudflare-ai-central/; it does not modify the existing InWorking Worker.
+- Added a single versioned API route POST /v1/ai and a health route GET /health. FastKeysWork keyboard_suggestions is the only active project/task; future project routes are intentionally not enabled yet.
+- Configured the tested candidate model ID @cf/zai-org/glm-4.7-flash and a JSON-only three-suggestion response contract.
+- Added a per-IP edge rate limit configuration (20 requests per 60 seconds, approximate).
+- Added an Android HTTP client, INTERNET permission, Worker URL setting, online-AI toggle (off by default), and connection test button. No Cloudflare secret or API token is embedded in the APK.
+- Keyboard AI suggestions are requested after a typing pause; successful AI suggestions replace the lower suggestion row temporarily. Existing saved phrases remain in the upper row; saved single-word suggestions remain the local fallback when AI is disabled/unavailable.
+- AI requests are disabled by default until a Worker URL is saved and the user enables the feature. Failed requests do not interrupt typing.
 
-NOT IMPLEMENTED / WAITING FOR APPROVAL OR TEST
-- The lower suggestion row is not yet connected to AI. It still displays the user's saved single-word suggestions. The Cloudflare model test for @cf/zai-org/glm-4.7-flash must be completed and its output reviewed before adding the Worker client/route.
-- No Cloudflare Worker code was changed, no deployment was performed, and no paid service, API key, or billing fallback was added.
-- AI suggestions must fall back to local behavior when the free quota is exhausted or the device is offline.
+NOT IMPLEMENTED / NOT AUTHORIZED
+- Worker has NOT been created, saved, or deployed in the user's Cloudflare account.
+- No existing InWorking Worker, URL, token, or binding was changed.
+- No paid plan, billing method, automatic upgrade, or paid fallback was configured.
+- InWorking and AndroidGitHubTransfer are not yet connected; they will use the same central API only after their task contracts are designed and approved.
 
-NEEDS DEVICE TESTING
-- Tap + repeatedly and verify that the add-suggestion popup opens without crashing; save a new phrase and confirm it persists after closing/reopening the keyboard.
-- Verify popup dismissal when switching apps or closing the keyboard.
-- Reconfirm 48dp symbol touch targets, 32dp symbol-row height, phrase ordering, and period/space placement.
-- Run GitHub Actions or Gradle :app:assembleDebug and install the APK. No successful build or device test is claimed by this delivery.
+PARTIAL / NEEDS TESTING
+- Verify Workers AI binding named AI and RATE_LIMITER binding are configured in Cloudflare before deployment.
+- Verify the current account's free quota and confirm the model request succeeds from the new Worker. Free allocation is 10,000 Neurons/day; exceeding the allocation must result in failure, not an upgrade.
+- Verify Android connection test and live suggestions on the target phone.
+- Run Gradle :app:assembleDebug / GitHub Actions; no Gradle executable or wrapper is present in the supplied project ZIP, so a local Android build was not run here.
+- Public Worker endpoint currently relies on approximate per-IP throttling; this is baseline abuse protection, not strong authentication. Do not publish the endpoint broadly until access control is reviewed.
 
-FILES CHANGED IN THIS UPDATE
+FILES ADDED
+- app/src/main/java/com/fastkeyswork/FastKeysAiClient.kt
+- cloudflare-ai-central/index.js
+- cloudflare-ai-central/wrangler.toml
+- cloudflare-ai-central/README_FA.md
+
+FILES CHANGED
+- app/src/main/AndroidManifest.xml
+- app/src/main/java/com/fastkeyswork/MainActivity.kt
 - app/src/main/java/com/fastkeyswork/FastKeysImeService.kt
 - FastKeysWork_REQUIREMENTS.txt
+
+
+پیگیری جدید — منوی Hide (ثبت‌شده در 2026-12-17)
+- گزارش کاربر: پنجره/منوی Hide اندکی پس از بازشدن، سریع بسته می‌شود.
+- وضعیت: نیازمند بازتولید و اصلاح؛ در این بسته ادعای رفع این مشکل نمی‌شود.
+- معیار پذیرش: منو پس از لمس Hide باز بماند تا کاربر یکی از گزینه‌ها را انتخاب کند یا بیرون منو را لمس کند.
+
+وضعیت موتور مرکزی:
+- کد Worker مرکزی در cloudflare-ai-central/ همراه بسته است.
+- اتصال اندروید و تنظیمات Worker در کد فعلی موجود است؛ اتصال عملیاتی نیازمند راه‌اندازی Worker، AI binding و آزمون واقعی است.
+- InWorking، AndroidGitHubTransfer و DriveBridge هنوز به سرویس مرکزی متصل نشده‌اند.
+- هیچ Worker جدیدی در حساب Cloudflare کاربر Deploy نشده است.

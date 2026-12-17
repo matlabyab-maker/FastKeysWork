@@ -178,7 +178,7 @@ class FastKeysImeService : InputMethodService() {
         val lowerOrder = bottomRowSuggestionItems().filter { it in suggestionItems }
         val gradlePair = listOf(
             "در فایل app/build.gradle باید تنظیمات Java و Kotlin هر دو روی نسخه 17 قرار بگیرند (در صورت لزوم)",
-            "**"
+            "از روش ** برای فایل .yml در پوشه workflows استفاده کن"
         ).filter { it in suggestionItems }
         val upperSuggestions = gradlePair + suggestionItems.filterNot { it in lowerOrder || it in gradlePair }
             .sortedByDescending { it.length }
@@ -282,35 +282,48 @@ class FastKeysImeService : InputMethodService() {
             key(tools, arrow, 1.0f, size = 29f,
                 longAction = { repeatArrow(arrow) }, action = { moveCursor(arrow) })
         }
-        key(tools, "Undo", .76f, size = 12f) { sendShortcut(android.view.KeyEvent.KEYCODE_Z) }
-        key(tools, "Redo", .76f, size = 12f) { sendShortcut(android.view.KeyEvent.KEYCODE_Y) }
-        key(tools, "Copy", .76f, size = 12f) { editAction(android.R.id.copy, android.view.KeyEvent.KEYCODE_C) }
-        key(tools, "Paste", .76f, size = 12f) { editAction(android.R.id.paste, android.view.KeyEvent.KEYCODE_V) }
+        // A paired vertical column keeps two related actions in one compact tool slot.
+        // Each half is sized to fit exactly inside the main tools-row height.
+        fun stackedTool(first: String, second: String, weight: Float, firstAction: () -> Unit, secondAction: () -> Unit) {
+            val column = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+            }
+            tools.addView(column, LinearLayout.LayoutParams(0, dp(58f * scale).coerceAtLeast(dp(30f)), weight).apply {
+                setMargins(dp(1f), dp(1f), dp(1f), dp(1f))
+            })
+            val halfHeight = (dp(58f * scale).coerceAtLeast(dp(30f)) - dp(4f)).coerceAtLeast(dp(24f)) / 2
+            val top = key(column, first, 1f, size = 11f, action = firstAction)
+            (top.layoutParams as LinearLayout.LayoutParams).apply { height = halfHeight; width = ViewGroup.LayoutParams.MATCH_PARENT; weight = 1f }
+            val bottom = key(column, second, 1f, size = 11f, action = secondAction)
+            (bottom.layoutParams as LinearLayout.LayoutParams).apply { height = halfHeight; width = ViewGroup.LayoutParams.MATCH_PARENT; weight = 1f }
+        }
+
+        // Requested left-to-right order: All, Select, Paste, Copy, then paired Undo/Redo.
         key(tools, "All", .66f, size = 12f) { editAction(android.R.id.selectAll, android.view.KeyEvent.KEYCODE_A) }
         key(tools, if (selectionMode) "Select✓" else "Select", .82f, size = 11f) {
             selectionMode = !selectionMode
             Toast.makeText(this, if (selectionMode) "انتخاب با فلش‌ها فعال شد" else "انتخاب با فلش‌ها غیرفعال شد", Toast.LENGTH_SHORT).show()
             refreshKeyboard()
         }
-        // Page selectors are grouped beside Setup instead of occupying the typing row.
+        key(tools, "Paste", .76f, size = 12f) { editAction(android.R.id.paste, android.view.KeyEvent.KEYCODE_V) }
+        key(tools, "Copy", .76f, size = 12f) { editAction(android.R.id.copy, android.view.KeyEvent.KEYCODE_C) }
+        stackedTool("Undo", "Redo", .76f,
+            { sendShortcut(android.view.KeyEvent.KEYCODE_Z) },
+            { sendShortcut(android.view.KeyEvent.KEYCODE_Y) })
+        // Emoji remains a single key; symbols and diacritics share a second vertical column.
         key(tools, "😀", .62f, size = 17f, action = {
             page = if (page == PAGE_EMOJI) PAGE_LETTERS else PAGE_EMOJI
             refreshKeyboard()
         })
-        key(tools, "#+=", .62f, size = 11f) {
-            page = if (page == PAGE_SYMBOLS) PAGE_LETTERS else PAGE_SYMBOLS
-            refreshKeyboard()
-        }
-        key(tools, "اعراب", .78f, size = 11f) {
-            page = if (page == PAGE_ARABIC) PAGE_LETTERS else PAGE_ARABIC
-            refreshKeyboard()
-        }
+        stackedTool("#+=", "اعراب", .78f,
+            { page = if (page == PAGE_SYMBOLS) PAGE_LETTERS else PAGE_SYMBOLS; refreshKeyboard() },
+            { page = if (page == PAGE_ARABIC) PAGE_LETTERS else PAGE_ARABIC; refreshKeyboard() })
         key(tools, "Setup", .82f, size = 12f) {
             startActivity(android.content.Intent(this, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         }
-        // Keep the original tool-key widths (especially the four arrows) and scroll
-        // horizontally to reach the added page controls on narrow screens.
-        val originalToolsWeight = 7.82f // total weight before adding the three page selectors
+        // Recalculate widths from the actual remaining weights; paired controls occupy one slot each.
+        val originalToolsWeight = (0 until tools.childCount).sumOf { (tools.getChildAt(it).layoutParams as LinearLayout.LayoutParams).weight.toDouble() }.toFloat()
         for (i in 0 until tools.childCount) {
             val child = tools.getChildAt(i)
             val params = child.layoutParams as LinearLayout.LayoutParams
@@ -906,9 +919,12 @@ class FastKeysImeService : InputMethodService() {
                 val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
                 (0 until array.length()).mapNotNull { array.optString(it).takeIf { value -> value.isNotBlank() } }
             } catch (_: Exception) { emptyList() }
-            saveSuggestionItems((current + listOf(
+            val updated = current.map {
+                if (it == "**") "از روش ** برای فایل .yml در پوشه workflows استفاده کن" else it
+            }
+            saveSuggestionItems((updated + listOf(
                 "در فایل app/build.gradle باید تنظیمات Java و Kotlin هر دو روی نسخه 17 قرار بگیرند (در صورت لزوم)",
-                "**"
+                "از روش ** برای فایل .yml در پوشه workflows استفاده کن"
             )).distinct())
             preferences.edit().putBoolean("suggestionGradlePairV1Merged", true).apply()
         }
@@ -939,7 +955,7 @@ class FastKeysImeService : InputMethodService() {
                 .mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
                 .distinct()
                 .filterNot { it in removedItems }
-                .filter { value -> value == "**" || value.any { it.isWhitespace() } }
+                .filter { value -> value == "از روش ** برای فایل .yml در پوشه workflows استفاده کن" || value.any { it.isWhitespace() } }
             val lower = bottomRowSuggestionItems().filter { it in savedItems }
             val upper = savedItems.filterNot { it in lower }.sortedByDescending { it.length }
             val ordered = upper + lower
@@ -961,7 +977,7 @@ class FastKeysImeService : InputMethodService() {
 
     private fun prioritySuggestionItems(): List<String> = listOf(
         "در فایل app/build.gradle باید تنظیمات Java و Kotlin هر دو روی نسخه 17 قرار بگیرند (در صورت لزوم)",
-        "**",
+        "از روش ** برای فایل .yml در پوشه workflows استفاده کن",
         "ادامه این پروژه اگر ممکنه لطفاً 🦾🌹",
         "پروژه این ساختار را بیار برای دانلود",
         "حالا بیا این کار را انجام بده :",

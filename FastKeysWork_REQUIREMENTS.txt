@@ -450,3 +450,17 @@ STRUCTURE
 - پنجره افزودن عبارت به‌جای موقعیت‌دهی با offset منفیِ ثابت (که ممکن بود خارج از محدوده پنجره صفحه‌کلید قرار گیرد)، در مرکز پنجره صفحه‌کلید باز می‌شود.
 - پنجره برای دریافت ورودی صفحه‌کلید نرم‌افزاری تنظیم شده است.
 - وضعیت آزمون: بسته ZIP و تغییرات منبع بررسی شده‌اند؛ اجرای Build اندروید در این محیط انجام نشده است.
+
+
+============================================================
+Patch continuation — 2026-12-17
+============================================================
+IMPLEMENTED IN SOURCE
+- Fixed the Kotlin compile error at the suggestion-add button: RippleDrawable is now referenced from android.graphics.drawable instead of the invalid android.util.drawable package.
+- Hide PopupWindow is now created as non-focusable from its constructor (rather than first being created focusable and then changed), while retaining touchable/outside-touchable behavior and the existing anchored placement and dismissal logic.
+
+NEEDS VERIFICATION
+- Re-run GitHub Actions / :app:assembleDebug to confirm the drawable compile error is resolved.
+- On the target phone, tap Hide and verify the menu stays open until an option is selected or the outside area is tapped.
+- Verify all four Hide options persist and do not dismiss the keyboard or steal input focus.
+- Full Android build was not run during this patch: Gradle, kotlinc, and Android SDK are not installed in this environment.

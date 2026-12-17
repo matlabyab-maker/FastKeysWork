@@ -214,7 +214,7 @@ class FastKeysImeService : InputMethodService() {
             isClickable = true
             isFocusable = true
             contentDescription = "افزودن عبارت پیشنهادی"
-            background = android.util.drawable.RippleDrawable(
+            background = android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(Color.LTGRAY),
                 GradientDrawable().apply {
                     setColor(suggestionBg)
@@ -607,7 +607,7 @@ class FastKeysImeService : InputMethodService() {
 
         val popupWidth = dp(260f)
         val popup = PopupWindow(
-            panel, popupWidth, ViewGroup.LayoutParams.WRAP_CONTENT, true
+            panel, popupWidth, ViewGroup.LayoutParams.WRAP_CONTENT, false
         ).apply {
             elevation = dp(12f).toFloat()
             // A focusable PopupWindow can steal focus from the IME window on

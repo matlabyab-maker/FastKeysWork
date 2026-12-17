@@ -160,7 +160,7 @@ class FastKeysImeService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(suggestionBg)
         }
-        val suggestionRows = listOf(row(), row()).onEach {
+        val suggestionRows = listOf(row(), row(), row()).onEach {
             it.layoutDirection = View.LAYOUT_DIRECTION_LTR
             it.gravity = Gravity.START or Gravity.CENTER_VERTICAL
         }
@@ -174,15 +174,16 @@ class FastKeysImeService : InputMethodService() {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(suggestionHeight.toFloat())))
         }
         val suggestionFontSize = prefs().getInt("suggestionTextSize", 12).toFloat().coerceIn(8f, 14f)
-        // Upper row: the six user-prioritized phrases, in the exact left-to-right order requested.
-        // Other suggestions follow them; the lower row remains unchanged.
+        // Keep the twelve prioritized phrases in row one, existing phrases in row two,
+        // and the user's unique Persian vocabulary in a dedicated third row.
         val lowerOrder = bottomRowSuggestionItems().filter { it in suggestionItems }
+        val vocabularyOrder = vocabularyRowSuggestionItems().filter { it in suggestionItems }
         val leftPriority = leftPrioritySuggestionItems().filter { it in suggestionItems }
         val upperSuggestions = leftPriority + suggestionItems
-            .filterNot { it in lowerOrder || it in leftPriority }
+            .filterNot { it in lowerOrder || it in vocabularyOrder || it in leftPriority }
             .sortedByDescending { it.length }
         val lowerSuggestions = lowerOrder
-        listOf(upperSuggestions, lowerSuggestions).forEachIndexed { rowIndex, items ->
+        listOf(upperSuggestions, lowerSuggestions, vocabularyOrder).forEachIndexed { rowIndex, items ->
             items.forEach { item ->
             val chip = TextView(this).apply {
                 text = item
@@ -930,6 +931,16 @@ class FastKeysImeService : InputMethodService() {
             preferences.edit().putBoolean("suggestionLeftPriorityV2Merged", true).apply()
         }
 
+        // Merge the five newly requested phrases into the first suggestion row for existing installations.
+        if (!preferences.getBoolean("suggestionLeftPriorityV3Merged", false)) {
+            val current = try {
+                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
+                (0 until array.length()).mapNotNull { array.optString(it).takeIf { value -> value.isNotBlank() } }
+            } catch (_: Exception) { emptyList() }
+            saveSuggestionItems((current + leftPrioritySuggestionItems()).distinct())
+            preferences.edit().putBoolean("suggestionLeftPriorityV3Merged", true).apply()
+        }
+
         // Remove the duplicate unpunctuated phrase; keep the prioritized version with its colon.
         if (!preferences.getBoolean("suggestionDuplicatePhraseRemoved_v1", false)) {
             val current = try {
@@ -950,6 +961,16 @@ class FastKeysImeService : InputMethodService() {
             preferences.edit().putBoolean("suggestionBottomRowV1Merged", true).apply()
         }
 
+        // Add the requested distinct vocabulary to a dedicated third row on existing installs.
+        if (!preferences.getBoolean("suggestionVocabularyRowV1Merged", false)) {
+            val current = try {
+                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
+                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
+            } catch (_: Exception) { emptyList() }
+            saveSuggestionItems((current + vocabularyRowSuggestionItems()).distinct())
+            preferences.edit().putBoolean("suggestionVocabularyRowV1Merged", true).apply()
+        }
+
         val raw = preferences.getString("suggestionItemsJson", "[]") ?: "[]"
         return try {
             val array = org.json.JSONArray(raw)
@@ -966,14 +987,69 @@ class FastKeysImeService : InputMethodService() {
                 .mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
                 .distinct()
                 .filterNot { it in removedItems }
-                .filter { value -> value == "از روش ** برای فایل .yml در پوشه workflows استفاده کن" || value.any { it.isWhitespace() } }
+                .filter { value -> value in leftPrioritySuggestionItems() || value in bottomRowSuggestionItems() || value in vocabularyRowSuggestionItems() || value.any { it.isWhitespace() } }
             val lower = bottomRowSuggestionItems().filter { it in savedItems }
-            val upper = savedItems.filterNot { it in lower }.sortedByDescending { it.length }
-            val ordered = upper + lower
+            val vocabulary = vocabularyRowSuggestionItems().filter { it in savedItems }
+            val upper = savedItems.filterNot { it in lower || it in vocabulary }.sortedByDescending { it.length }
+            val ordered = upper + lower + vocabulary
             if (ordered != savedItems) saveSuggestionItems(ordered)
             ordered
         } catch (_: Exception) { emptyList() }
     }
+
+    private fun vocabularyRowSuggestionItems(): List<String> = listOf(
+        "پروژه",
+        "ساخت",
+        "بسازش",
+        "من",
+        "تو",
+        "وارد",
+        "درون",
+        "همه",
+        "تذکر :",
+        "تنظیمات",
+        "تنظیم",
+        "لیست",
+        "کن",
+        "ردیفهای",
+        "ردیف",
+        "کلیدها",
+        "مرتب",
+        "ترتیب",
+        "چیدمان",
+        "رنگ",
+        "نمودار",
+        "پوشه",
+        "انتقال",
+        "فایلهای",
+        "فایل",
+        "سمت",
+        "؟",
+        "شرایط",
+        "فضا",
+        "اطراف",
+        "کمتر",
+        "بیشتر",
+        "کوچکترین",
+        "بزرگترین",
+        "متوسط",
+        "دارد",
+        "پایین",
+        "بالا",
+        "رد می کنم",
+        "اینجوری",
+        "نمی شود",
+        "اینجوری نباشد",
+        "همین جوری خوب است",
+        "ادامه بده",
+        "مراحل",
+        "مرحله",
+        "مناسب",
+        "تنها",
+        "فقط",
+        "عادی",
+        "کادر"
+    ).distinct()
 
     private fun bottomRowSuggestionItems(): List<String> = listOf(
         "پاسخ Cloudflare :",
@@ -992,7 +1068,13 @@ class FastKeysImeService : InputMethodService() {
         "حالا بیا این کار را انجام بده :",
         "اینکه لینکش خراب است !",
         "در فایل app/build.gradle باید تنظیمات Java و Kotlin هر دو روی نسخه 17 قرار بگیرند (در صورت لزوم)",
-        "از روش ** برای فایل .yml در پوشه workflows استفاده کن"
+        "از روش ** برای فایل .yml در پوشه workflows استفاده کن",
+        "موارد تازه برای پیگیری در این پروژه :",
+        "پروژه را دوباره بررسی کامل کن",
+        "تاریخچه گفتگوی این پروژه",
+        "حالا می خواهم یک پروژه برایم کدنویسی کنی",
+        "خطاهای این ورژن :",
+        "متن کامل بده"
     )
 
     private fun prioritySuggestionItems(): List<String> = leftPrioritySuggestionItems() + listOf(

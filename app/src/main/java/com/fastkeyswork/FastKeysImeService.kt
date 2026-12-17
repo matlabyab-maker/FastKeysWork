@@ -2,6 +2,8 @@ package com.fastkeyswork
 
 import android.inputmethodservice.InputMethodService
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
@@ -34,10 +36,6 @@ class FastKeysImeService : InputMethodService() {
     private var suggestionsPopup: PopupWindow? = null
     private var hideMenuPopup: PopupWindow? = null
     private var addSuggestionPopup: PopupWindow? = null
-    private var aiSuggestions: List<String> = emptyList()
-    private var aiRequestTask: Runnable? = null
-    private var aiRequestGeneration = 0
-    private var lastAiRequestedText: String = ""
 
     companion object {
         private const val PAGE_LETTERS = 0
@@ -69,9 +67,22 @@ class FastKeysImeService : InputMethodService() {
         fun key(
             parent: LinearLayout, label: String, weight: Float = 1f, bg: Int = cream,
             size: Float = textSize, longAction: (() -> Unit)? = null,
-            variants: List<String> = emptyList(), textColor: Int = navy, action: (() -> Unit)? = null
+            variants: List<String> = emptyList(), textColor: Int = navy,
+            cornerMark: String? = null, action: (() -> Unit)? = null
         ): Button {
-            val b = Button(this).apply {
+            val b = object : Button(this) {
+                private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = navy
+                    textSize = dp(9f).toFloat()
+                    typeface = Typeface.DEFAULT_BOLD
+                }
+                override fun onDraw(canvas: Canvas) {
+                    super.onDraw(canvas)
+                    cornerMark?.let { mark ->
+                        canvas.drawText(mark, dp(4f).toFloat(), dp(11f).toFloat(), markPaint)
+                    }
+                }
+            }.apply {
                 text = label
                 setTextColor(textColor)
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,
@@ -130,41 +141,36 @@ class FastKeysImeService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(224, 230, 240))
         }
-        val suggestionRows = listOf(row(), row()).onEach { it.layoutDirection = View.LAYOUT_DIRECTION_LTR }
-        suggestionRows.forEachIndexed { rowIndex, contentRow ->
+        val suggestionRows = listOf(row(), row()).onEach {
+            it.layoutDirection = View.LAYOUT_DIRECTION_LTR
+            it.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        }
+        suggestionRows.forEach { contentRow ->
             val scroll = HorizontalScrollView(this).apply {
                 isHorizontalScrollBarEnabled = false
+                isFillViewport = false
                 addView(contentRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
             }
             suggestionBox.addView(scroll, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(25f)))
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(27f)))
         }
         val suggestionFontSize = prefs().getInt("suggestionTextSize", 12).toFloat().coerceIn(8f, 14f)
-        val maxChipWidth = (resources.displayMetrics.widthPixels * .62f).toInt().coerceAtLeast(dp(90f))
-        // Put complete phrases on the upper line, longest first from the left.
-        // Saved phrases stay on the upper line; AI suggestions use the lower line when available.
-        val savedPhrases = suggestionItems.filter { it.any(Char::isWhitespace) }
-            .sortedByDescending { it.length }
-        val lowerSuggestions = if (aiSuggestions.isNotEmpty()) aiSuggestions
-            else suggestionItems.filterNot { it.any(Char::isWhitespace) }
-        val orderedSuggestions = savedPhrases + lowerSuggestions
-        orderedSuggestions.forEachIndexed { index, item ->
-            val calculatedChipWidth = (item.length * suggestionFontSize * .56f * resources.displayMetrics.density + dp(12f))
-                .toInt().coerceIn(dp(42f), maxChipWidth)
+        // Sort every item by length, then distribute alternately so BOTH lines
+        // begin at the left with their longest available phrase.
+        val sortedSuggestions = suggestionItems.sortedByDescending { it.length }
+        val upperSuggestions = sortedSuggestions.filterIndexed { index, _ -> index % 2 == 0 }
+        val lowerSuggestions = sortedSuggestions.filterIndexed { index, _ -> index % 2 == 1 }
+        listOf(upperSuggestions, lowerSuggestions).forEachIndexed { rowIndex, items ->
+            items.forEach { item ->
             val chip = TextView(this).apply {
                 text = item
-                gravity = Gravity.CENTER
+                gravity = Gravity.CENTER_VERTICAL or Gravity.START
                 maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
                 includeFontPadding = false
                 setTextColor(navy)
                 this.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, suggestionFontSize)
-                setPadding(dp(5f), 0, dp(5f), 0)
-                maxWidth = maxChipWidth
-                background = GradientDrawable().apply {
-                    setColor(Color.WHITE); cornerRadius = dp(5f).toFloat()
-                    setStroke(dp(1f), Color.LTGRAY)
-                }
+                setPadding(0, 0, 0, 0)
+                background = null
                 setOnClickListener { commit(item) }
                 setOnLongClickListener {
                     val updated = readSuggestionItems().toMutableList()
@@ -172,11 +178,10 @@ class FastKeysImeService : InputMethodService() {
                     refreshKeyboard(); true
                 }
             }
-            val destinationRow = if (index < savedPhrases.size) suggestionRows[0] else suggestionRows[1]
-            destinationRow.addView(chip, LinearLayout.LayoutParams(
-                calculatedChipWidth, ViewGroup.LayoutParams.MATCH_PARENT).apply {
-                setMargins(dp(1f), dp(1f), dp(1f), dp(1f))
-            })
+            suggestionRows[rowIndex].addView(chip, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+            }
         }
         val addSuggestion = TextView(this).apply {
             text = "+"; gravity = Gravity.CENTER; this.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18f); setTextColor(navy)
@@ -279,13 +284,22 @@ class FastKeysImeService : InputMethodService() {
             }
         }
         if (prefs().getBoolean("showBracketSymbolsRow", true)) {
-            root.addView(symbolScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32f)))
+            root.addView(symbolScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(41f)))
         }
 
         // The number row sits directly above the alphabet and follows the active language.
         val numberRow = row()
         val digits = if (english) "1234567890" else "۱۲۳۴۵۶۷۸۹۰"
-        digits.forEach { c -> key(numberRow, c.toString(), bg = brown, textColor = Color.YELLOW, size = 38f) { commit(c.toString()) } }
+        val digitMarks = listOf("!", "@", "#", "$", "%", "^", "&", "*", "(", ")")
+        digits.forEachIndexed { index, c ->
+            val mark = digitMarks[index]
+            key(
+                numberRow, c.toString(), bg = brown, textColor = Color.YELLOW, size = 38f,
+                longAction = { commit(mark) },
+                cornerMark = mark,
+                action = { commit(c.toString()) }
+            )
+        }
         if (prefs().getBoolean("showNumberRow", true)) root.addView(numberRow)
 
         when (page) {
@@ -400,7 +414,12 @@ class FastKeysImeService : InputMethodService() {
     }
 
     private fun showHideMenu(anchor: View) {
+        // Dismiss only a previous instance. Position this popup relative to the
+        // keyboard's own root window instead of using a large negative dropdown
+        // offset, which can place it outside the IME window on some devices.
         hideMenuPopup?.dismiss()
+        hideMenuPopup = null
+
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
@@ -410,15 +429,17 @@ class FastKeysImeService : InputMethodService() {
                 setStroke(dp(1f), Color.LTGRAY)
             }
         }
+
         val options = listOf(
             "showSuggestionBar" to "نوار کلمات پیشنهادی",
             "showCopyToolsRow" to "ردیف اول (کلیدهای Copy و ابزارها)",
             "showBracketSymbolsRow" to "ردیف دوم (کلیدهای نمادها و ][)",
             "showNumberRow" to "ردیف شماره‌ها"
         )
+
         options.forEach { (preferenceKey, title) ->
-            val visible = prefs().getBoolean(preferenceKey, true)
             val item = TextView(this).apply {
+                val visible = prefs().getBoolean(preferenceKey, true)
                 text = (if (visible) "✓  " else "○  ") + title
                 gravity = Gravity.CENTER_VERTICAL
                 setTextColor(navy)
@@ -430,21 +451,69 @@ class FastKeysImeService : InputMethodService() {
                     cornerRadius = dp(7f).toFloat()
                 }
                 setOnClickListener {
-                    prefs().edit().putBoolean(preferenceKey, !prefs().getBoolean(preferenceKey, true)).apply()
+                    prefs().edit()
+                        .putBoolean(preferenceKey, !prefs().getBoolean(preferenceKey, true))
+                        .apply()
                     hideMenuPopup?.dismiss()
+                    hideMenuPopup = null
                     refreshKeyboard()
                 }
             }
-            panel.addView(item, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f)).apply {
+            panel.addView(item, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48f)
+            ).apply {
                 setMargins(0, dp(2f), 0, dp(2f))
             })
         }
-        hideMenuPopup = PopupWindow(panel, dp(240f), ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
+
+        val popupWidth = dp(260f)
+        val popup = PopupWindow(
+            panel, popupWidth, ViewGroup.LayoutParams.WRAP_CONTENT, true
+        ).apply {
             elevation = dp(12f).toFloat()
+            isTouchable = true
             isOutsideTouchable = true
-            setBackgroundDrawable(GradientDrawable().apply { setColor(Color.TRANSPARENT) })
-            showAsDropDown(anchor, -dp(70f), -anchor.height - dp(230f))
+            isClippingEnabled = true
+            setBackgroundDrawable(GradientDrawable().apply {
+                setColor(Color.TRANSPARENT)
+            })
+            setOnDismissListener {
+                if (hideMenuPopup === this) hideMenuPopup = null
+            }
         }
+
+        panel.measure(
+            View.MeasureSpec.makeMeasureSpec(popupWidth, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val popupHeight = panel.measuredHeight.coerceAtLeast(dp(100f))
+
+        val root = anchor.rootView
+        val rootOnScreen = IntArray(2)
+        val anchorOnScreen = IntArray(2)
+        root.getLocationOnScreen(rootOnScreen)
+        anchor.getLocationOnScreen(anchorOnScreen)
+
+        val rootWidth = root.width.takeIf { it > 0 }
+            ?: resources.displayMetrics.widthPixels
+        val rootHeight = root.height.takeIf { it > 0 }
+            ?: resources.displayMetrics.heightPixels
+
+        val anchorLeftInRoot = anchorOnScreen[0] - rootOnScreen[0]
+        val anchorTopInRoot = anchorOnScreen[1] - rootOnScreen[1]
+        val x = (anchorLeftInRoot + anchor.width - popupWidth)
+            .coerceIn(dp(4f), (rootWidth - popupWidth - dp(4f)).coerceAtLeast(dp(4f)))
+
+        val aboveY = anchorTopInRoot - popupHeight - dp(6f)
+        val belowY = anchorTopInRoot + anchor.height + dp(6f)
+        val y = if (aboveY >= dp(4f)) {
+            aboveY
+        } else {
+            belowY.coerceAtMost((rootHeight - popupHeight - dp(4f)).coerceAtLeast(dp(4f)))
+        }
+
+        hideMenuPopup = popup
+        popup.showAtLocation(root, Gravity.TOP or Gravity.START, x, y)
     }
 
     private fun repeatSymbol(symbol: String) {
@@ -623,70 +692,6 @@ class FastKeysImeService : InputMethodService() {
         input.requestFocus()
     }
 
-    private fun scheduleAiSuggestions() {
-        if (!prefs().getBoolean("aiSuggestionsEnabled", false)) {
-            aiRequestTask?.let { handler.removeCallbacks(it) }
-            aiRequestTask = null
-            aiRequestGeneration++
-            lastAiRequestedText = ""
-            if (aiSuggestions.isNotEmpty()) { aiSuggestions = emptyList(); refreshKeyboard() }
-            return
-        }
-        val endpoint = prefs().getString("aiEndpoint", "")?.trim().orEmpty()
-        if (endpoint.isBlank()) {
-            aiRequestTask?.let { handler.removeCallbacks(it) }
-            aiRequestTask = null
-            aiRequestGeneration++
-            lastAiRequestedText = ""
-            if (aiSuggestions.isNotEmpty()) { aiSuggestions = emptyList(); refreshKeyboard() }
-            return
-        }
-        val currentText = currentInputConnection?.getTextBeforeCursor(240, 0)?.toString().orEmpty()
-        val text = currentText.trim()
-        if (text.length < 2) {
-            aiRequestTask?.let { handler.removeCallbacks(it) }
-            aiRequestTask = null
-            aiRequestGeneration++
-            lastAiRequestedText = ""
-            if (aiSuggestions.isNotEmpty()) {
-                aiSuggestions = emptyList()
-                refreshKeyboard()
-            }
-            return
-        }
-        if (text == lastAiRequestedText) return
-        aiRequestTask?.let { handler.removeCallbacks(it) }
-        val task = Runnable {
-            val generation = ++aiRequestGeneration
-            lastAiRequestedText = text
-            FastKeysAiClient.requestSuggestions(endpoint, text) { result ->
-                if (generation != aiRequestGeneration) return@requestSuggestions
-                val latestText = currentInputConnection?.getTextBeforeCursor(240, 0)?.toString().orEmpty().trim()
-                if (latestText != text) return@requestSuggestions
-                result.onSuccess { suggestions ->
-                    aiSuggestions = suggestions
-                    refreshKeyboard()
-                }.onFailure {
-                    if (aiSuggestions.isNotEmpty()) {
-                        aiSuggestions = emptyList()
-                        refreshKeyboard()
-                    }
-                }
-                // On failure, saved local suggestions remain visible; no popup interrupts typing.
-            }
-        }
-        aiRequestTask = task
-        handler.postDelayed(task, 700L)
-    }
-
-    override fun onUpdateSelection(
-        oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int,
-        candidatesStart: Int, candidatesEnd: Int
-    ) {
-        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
-        scheduleAiSuggestions()
-    }
-
     private fun readSuggestionItems(): List<String> {
         val preferences = prefs()
         if (!preferences.getBoolean("suggestionDefaultsMerged_v1", false)) {
@@ -855,7 +860,6 @@ class FastKeysImeService : InputMethodService() {
         connection.beginBatchEdit()
         connection.commitText(s, 1)
         connection.endBatchEdit()
-        scheduleAiSuggestions()
     }
     private fun deleteOne() {
         val ic = currentInputConnection ?: return
@@ -936,10 +940,6 @@ class FastKeysImeService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         stopRepeat()
-        aiRequestTask?.let { handler.removeCallbacks(it) }
-        aiRequestTask = null
-        aiRequestGeneration++
-        lastAiRequestedText = ""
         suggestionsPopup?.dismiss()
         super.onFinishInputView(finishingInput)
     }

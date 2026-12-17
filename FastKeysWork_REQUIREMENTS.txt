@@ -669,3 +669,55 @@ PARTIAL / NEEDS DEVICE TESTING
 FILES CHANGED IN THIS UPDATE
 - app/src/main/java/com/fastkeyswork/FastKeysImeService.kt — prioritized the requested vocabulary words from left to right in the dedicated vocabulary row.
 - FastKeysWork_REQUIREMENTS.txt — recorded this update and device/build checks.
+
+
+USER REQUEST UPDATE (2026-12-17 — third-row order and key sizing)
+IMPLEMENTED IN SOURCE
+- Reordered the third vocabulary row so the first 21 unique entries start at the physical left in this exact order: پروژه، ترتیب، تذکر :، ادامه بده، بزرگترین، کوچکترین، انتقال، شرایط، بسازش، چیدمان، پایین، بالا، همه، وارد، کمتر، بیشتر، من، تو، ساخت، مرحله، لیست.
+- Preserved uniqueness and placed the remaining existing vocabulary entries after the requested priority group.
+- Normalized the user's item «مرحل» to the complete existing vocabulary word «مرحله».
+- Set every chip in the third row to a minimum width at least as wide as the displayed word «تنظیمات».
+- Increased symbol-row key width from 37.3dp to 42dp and set its height to match the main key height (50.4dp before scale/theme adjustments).
+- Made the up/down cursor-arrow buttons slightly narrower than the left/right arrow buttons.
+
+PARTIAL / NEEDS DEVICE TESTING
+- Confirm the third-row order visually from the physical left edge and check horizontal scrolling.
+- Confirm the third-row chips remain comfortably readable and the minimum width fits the target phone.
+- Confirm symbol-row keys align in height with the main letter/number keys at the selected keyboard scale and appearance settings.
+- Confirm the narrower up/down arrows remain easy to tap.
+- Run GitHub Actions / Gradle :app:assembleDebug and install the APK. A local Gradle build is not available in this environment.
+
+FILES CHANGED IN THIS UPDATE
+- app/src/main/java/com/fastkeyswork/FastKeysImeService.kt — updated third-row priority order and chip minimum width; resized symbol-row keys; narrowed up/down arrow buttons.
+- FastKeysWork_REQUIREMENTS.txt — documented this update and pending device/build checks.
+
+
+USER REQUEST UPDATE (2026-12-17 — symbol-row corner numbering)
+IMPLEMENTED IN SOURCE
+- Added small Persian single-digit number labels to the upper-left corner of each symbol-row key.
+- Numbering follows the physical left-to-right order of the symbol strip: ۱،۲،۳،۴،۵،۶،۷،۸،۹،۰, then repeats for any remaining symbol keys.
+- Kept symbol insertion, long-press repeat, key dimensions, and existing symbol order unchanged.
+
+PARTIAL / NEEDS DEVICE TESTING
+- Confirm the corner numbers are legible and do not overlap the symbol labels on the target phone.
+- Run GitHub Actions / Gradle :app:assembleDebug; no local Gradle wrapper/Android SDK is available in this environment.
+
+FILES CHANGED IN THIS UPDATE
+- app/src/main/java/com/fastkeyswork/FastKeysImeService.kt — added sequential Persian digit corner labels to symbol-row keys.
+- FastKeysWork_REQUIREMENTS.txt — documented the numbering behavior and pending checks.
+
+
+پیگیری اصلاح عملکرد افزودن واژه پیشنهادی (2026-12-17)
+
+IMPLEMENTED / انجام‌شده در کد:
+- آیکون افزودن عبارت پیشنهادی به ابتدای ردیف دوم منتقل شد تا در سمت چپ و ابتدای پیمایش افقی دیده شود و پشت فهرست طولانی عبارت‌ها پنهان نماند.
+- اندازه ناحیه لمس آیکون به 40dp افزایش یافت و علامت ＋ درشت‌تر و برجسته‌تر شد.
+- با لمس آیکون، حالت ورود واژه جدید باز می‌شود؛ نوشتن با کلیدهای کیبورد، حذف نویسه، انصراف و ذخیره همچنان از مسیر قبلی انجام می‌شود.
+
+PARTIAL / NEEDS TESTING:
+- باید روی گوشی بررسی شود که آیکون در ردیف دوم دیده می‌شود، با لمس آن پنل افزودن باز می‌شود، واژه با کلیدهای کیبورد وارد می‌شود و پس از «ذخیره» در فهرست باقی می‌ماند.
+- کامپایل Gradle و اجرای واقعی روی دستگاه در این محیط انجام نشده است.
+
+FILES CHANGED:
+- app/src/main/java/com/fastkeyswork/FastKeysImeService.kt — انتقال آیکون به ابتدای ردیف دوم و بهبود اندازه/دسترسی لمس.
+- FastKeysWork_REQUIREMENTS.txt — ثبت وضعیت اصلاح و آزمون لازم.

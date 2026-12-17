@@ -166,6 +166,7 @@ class FastKeysImeService : InputMethodService() {
         }
         suggestionRows.forEach { contentRow ->
             val scroll = HorizontalScrollView(this).apply {
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
                 isHorizontalScrollBarEnabled = false
                 isFillViewport = false
                 addView(contentRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -199,6 +200,13 @@ class FastKeysImeService : InputMethodService() {
                     setStroke(dp(1f), Color.rgb(205, 211, 222))
                 }
                 setPadding(dp(5f), 0, dp(5f), 0)
+                if (rowIndex == 2) {
+                    val referencePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        textSize = prefs().getInt("appearance_suggestions_textSize", suggestionFontSize.toInt()).toFloat().coerceIn(8f, 40f) * resources.displayMetrics.scaledDensity
+                        typeface = Typeface.DEFAULT
+                    }
+                    minWidth = kotlin.math.ceil(referencePaint.measureText("تنظیمات") + dp(10f)).toInt()
+                }
                 setOnClickListener { commit(item) }
                 setOnLongClickListener {
                     val updated = readSuggestionItems().toMutableList()
@@ -212,13 +220,15 @@ class FastKeysImeService : InputMethodService() {
             }
         }
         val addSuggestion = TextView(this).apply {
-            text = "+"
+            text = "＋"
             gravity = Gravity.CENTER
-            this.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 22f)
+            this.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 24f)
+            setTypeface(typeface, Typeface.BOLD)
             setTextColor(navy)
             isClickable = true
             isFocusable = true
-            contentDescription = "افزودن عبارت پیشنهادی"
+            minWidth = dp(40f)
+            contentDescription = "افزودن عبارت پیشنهادی؛ لمس برای نوشتن واژه جدید"
             background = android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(Color.LTGRAY),
                 GradientDrawable().apply {
@@ -226,9 +236,15 @@ class FastKeysImeService : InputMethodService() {
                     cornerRadius = dp(5f).toFloat()
                 }, null
             )
-            setOnClickListener { addSuggestionMode = true; suggestionDraft.clear(); refreshKeyboard() }
+            setOnClickListener {
+                addSuggestionMode = true
+                suggestionDraft.clear()
+                refreshKeyboard()
+            }
         }
-        suggestionRows[1].addView(addSuggestion, LinearLayout.LayoutParams(dp(34f), ViewGroup.LayoutParams.MATCH_PARENT))
+        // Keep the add control at the visible start of the second row, not after
+        // the long horizontally-scrolling list where it could remain off-screen.
+        suggestionRows[1].addView(addSuggestion, 0, LinearLayout.LayoutParams(dp(40f), ViewGroup.LayoutParams.MATCH_PARENT))
         if (addSuggestionMode) {
             val editorPanel = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -278,8 +294,8 @@ class FastKeysImeService : InputMethodService() {
 
         val tools = row()
         listOf("←", "→", "↑", "↓").forEach { arrow ->
-            // Make cursor arrows visibly larger than the neighboring tool keys.
-            key(tools, arrow, 1.0f, size = 29f,
+            // Keep the vertical (up/down) arrows slightly narrower than left/right.
+            val arrowKey = key(tools, arrow, if (arrow == "↑" || arrow == "↓") .82f else 1.0f, size = 29f,
                 longAction = { repeatArrow(arrow) }, action = { moveCursor(arrow) })
         }
         // A paired vertical column keeps two related actions in one compact tool slot.
@@ -379,13 +395,19 @@ class FastKeysImeService : InputMethodService() {
             for (i in 0 until symbolStripRow.childCount) arr.put((symbolStripRow.getChildAt(i) as? Button)?.text?.toString().orEmpty())
             prefs().edit().putString("mainSymbolOrder", arr.toString()).apply()
         }
-        symbolOrder.forEach { symbol ->
-            val symbolKey = key(symbolStripRow, symbol, weight = 1f, size = 36f, longAction = { repeatSymbol(symbol) }) { commit(symbol) }
-            // Symbol keys are reduced by one third in width, height, and label size.
+        val symbolCornerNumbers = "۱۲۳۴۵۶۷۸۹۰"
+        symbolOrder.forEachIndexed { index, symbol ->
+            // Number the symbol keys from the physical left; use single Persian digits 1–9, 0, then repeat.
+            val cornerNumber = symbolCornerNumbers[index % symbolCornerNumbers.length].toString()
+            val symbolKey = key(
+                symbolStripRow, symbol, weight = 1f, size = 36f,
+                longAction = { repeatSymbol(symbol) }, cornerMark = cornerNumber
+            ) { commit(symbol) }
+            // Symbol-row keys match the main key-row height and are slightly wider.
             symbolKey.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, (24f * scale.coerceAtLeast(.45f)).coerceIn(8f, 64f))
             symbolKey.layoutParams = (symbolKey.layoutParams as LinearLayout.LayoutParams).apply {
-                width = dp(37.3f)
-                height = dp(33.6f * scale * prefs().getInt("appearance_symbols_height", 100).coerceIn(60, 150) / 100f).coerceAtLeast(dp(18f))
+                width = dp(42f)
+                height = dp(50.4f * scale * prefs().getInt("appearance_symbols_height", 100).coerceIn(60, 150) / 100f).coerceAtLeast(dp(18f))
                 weight = 0f
             }
             symbolKey.setOnTouchListener { view, event ->
@@ -401,7 +423,7 @@ class FastKeysImeService : InputMethodService() {
             }
         }
         if (prefs().getBoolean("showBracketSymbolsRow", true)) {
-            root.addView(symbolScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38f)))
+            root.addView(symbolScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(54f * scale * prefs().getInt("appearance_symbols_height", 100).coerceIn(60, 150) / 100f).coerceAtLeast(dp(24f))))
         }
 
         // The number row sits directly above the alphabet and follows the active language.
@@ -1007,41 +1029,36 @@ class FastKeysImeService : InputMethodService() {
     }
 
     private fun vocabularyRowSuggestionItems(): List<String> {
-        // User-selected words/phrases appear first, physically from the left (the row is LTR).
-        // Repeated entries in the request are kept only once, at their first position.
+        // The third row is LTR: this exact unique order therefore starts at the physical left.
+        // The user's numbered item 18 is normalized to the complete word «مرحله».
         val leftFirstPriority = listOf(
-            "تنظیمات",
-            "مرتب",
-            "تنظیم",
-            "لیست",
-            "ردیفهای",
+            "پروژه",
             "ترتیب",
             "تذکر :",
-            "پروژه",
-            "همین جوری خوب است",
             "ادامه بده",
-            "اینجوری نباشد",
-            "اینجوری",
-            "فقط",
-            "مراحل",
-            "مرحله",
-            "رد می کنم",
             "بزرگترین",
             "کوچکترین",
-            "بیشتر",
-            "کمتر",
-            "اطراف",
-            "شرایط",
-            "سمت",
             "انتقال",
-            "پوشه",
-            "نمودار",
+            "شرایط",
+            "بسازش",
             "چیدمان",
-            "کلیدها"
+            "پایین",
+            "بالا",
+            "همه",
+            "وارد",
+            "کمتر",
+            "بیشتر",
+            "من",
+            "تو",
+            "ساخت",
+            "مرحله",
+            "لیست"
         )
         val remaining = listOf(
-            "ساخت", "بسازش", "من", "تو", "وارد", "درون", "همه", "کن", "ردیف",
-            "رنگ", "فایلهای", "فایل", "؟", "فضا", "متوسط", "دارد", "پایین", "بالا",
+            "تنظیمات", "مرتب", "تنظیم", "ردیفهای", "همین جوری خوب است",
+            "اینجوری نباشد", "اینجوری", "فقط", "مراحل", "رد می کنم",
+            "اطراف", "سمت", "پوشه", "نمودار", "کلیدها", "درون", "کن", "ردیف",
+            "رنگ", "فایلهای", "فایل", "؟", "فضا", "متوسط", "دارد",
             "نمی شود", "مناسب", "تنها", "عادی", "کادر"
         )
         return (leftFirstPriority + remaining).distinct()

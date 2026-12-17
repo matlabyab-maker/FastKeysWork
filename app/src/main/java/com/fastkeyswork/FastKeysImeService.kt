@@ -207,7 +207,20 @@ class FastKeysImeService : InputMethodService() {
             }
         }
         val addSuggestion = TextView(this).apply {
-            text = "+"; gravity = Gravity.CENTER; this.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18f); setTextColor(navy)
+            text = "+"
+            gravity = Gravity.CENTER
+            this.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 22f)
+            setTextColor(navy)
+            isClickable = true
+            isFocusable = true
+            contentDescription = "افزودن عبارت پیشنهادی"
+            background = android.util.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Color.LTGRAY),
+                GradientDrawable().apply {
+                    setColor(suggestionBg)
+                    cornerRadius = dp(5f).toFloat()
+                }, null
+            )
             setOnClickListener { addSuggestionDialog(this) }
         }
         suggestionRows[1].addView(addSuggestion, LinearLayout.LayoutParams(dp(34f), ViewGroup.LayoutParams.MATCH_PARENT))
@@ -873,9 +886,13 @@ class FastKeysImeService : InputMethodService() {
         ).apply {
             elevation = dp(12f).toFloat()
             isOutsideTouchable = true
+            isTouchable = true
             setBackgroundDrawable(GradientDrawable().apply { setColor(Color.TRANSPARENT) })
             inputMethodMode = PopupWindow.INPUT_METHOD_NEEDED
-            showAsDropDown(anchor, -dp(90f), -anchor.height - dp(120f))
+            softInputMode = android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            // Center the editor inside the keyboard window instead of positioning it
+            // with a large negative dropdown offset that can place it off-screen.
+            showAtLocation(anchor.rootView, Gravity.CENTER, 0, 0)
         }
         input.requestFocus()
     }

@@ -721,3 +721,33 @@ PARTIAL / NEEDS TESTING:
 FILES CHANGED:
 - app/src/main/java/com/fastkeyswork/FastKeysImeService.kt — انتقال آیکون به ابتدای ردیف دوم و بهبود اندازه/دسترسی لمس.
 - FastKeysWork_REQUIREMENTS.txt — ثبت وضعیت اصلاح و آزمون لازم.
+
+
+NOT IMPLEMENTED / PENDING USER REQUESTS (2026-12-18)
+
+- Fix and verify the suggestion-bar plus (+) button; the user reports that it does not work.
+- First suggestion row, exact order:
+  1. موارد تازه برای پیگیری در این پروژه :
+  2. پروژه این ساختار را بیار برای دانلود
+  3. پروژه را دوباره بررسی کامل کن
+  4. همه را
+- Second suggestion row, exact order:
+  1. خطاهای این ورژن :
+  2. متن کامل بده
+  3. آفرین به شما
+  4. آنهایی که
+  5. تا اینجا
+  6. آنها را
+  7. حذف کن
+  8. تمیزکاریش کن
+- Remove duplicate occurrences of the second-row phrases from other rows/lists.
+- Make the number overlay on symbol keys dark navy.
+- Add dark navy to Settings, preferably with a color palette.
+- Add an independent Hide control/field for each of the three suggestion rows.
+- Add a separate square/checkbox control to increase the number of suggestion rows.
+- Reduce symbol-row height to one quarter of its current height.
+- Place % between ] and {.
+- Make the • key slightly wider and the . key two-thirds of its current width.
+- Make the Hide button slightly wider.
+
+These items are recorded as pending requirements only. They are NOT implemented or device-tested in this archive.

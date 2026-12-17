@@ -294,9 +294,9 @@ class FastKeysImeService : InputMethodService() {
             })
             val halfHeight = (dp(58f * scale).coerceAtLeast(dp(30f)) - dp(4f)).coerceAtLeast(dp(24f)) / 2
             val top = key(column, first, 1f, size = 11f, action = firstAction)
-            (top.layoutParams as LinearLayout.LayoutParams).apply { height = halfHeight; width = ViewGroup.LayoutParams.MATCH_PARENT; weight = 1f }
+            top.setLayoutParams(LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, halfHeight, 1f))
             val bottom = key(column, second, 1f, size = 11f, action = secondAction)
-            (bottom.layoutParams as LinearLayout.LayoutParams).apply { height = halfHeight; width = ViewGroup.LayoutParams.MATCH_PARENT; weight = 1f }
+            bottom.setLayoutParams(LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, halfHeight, 1f))
         }
 
         // Requested left-to-right order: All, Select, Paste, Copy, then paired Undo/Redo.

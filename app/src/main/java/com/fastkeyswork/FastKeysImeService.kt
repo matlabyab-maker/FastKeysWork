@@ -176,7 +176,11 @@ class FastKeysImeService : InputMethodService() {
         val suggestionFontSize = prefs().getInt("suggestionTextSize", 12).toFloat().coerceIn(8f, 14f)
         // Upper row: remaining phrases, longest first. Lower row: exact requested order.
         val lowerOrder = bottomRowSuggestionItems().filter { it in suggestionItems }
-        val upperSuggestions = suggestionItems.filterNot { it in lowerOrder }
+        val gradlePair = listOf(
+            "در فایل app/build.gradle باید تنظیمات Java و Kotlin هر دو روی نسخه 17 قرار بگیرند (در صورت لزوم)",
+            "**"
+        ).filter { it in suggestionItems }
+        val upperSuggestions = gradlePair + suggestionItems.filterNot { it in lowerOrder || it in gradlePair }
             .sortedByDescending { it.length }
         val lowerSuggestions = lowerOrder
         listOf(upperSuggestions, lowerSuggestions).forEachIndexed { rowIndex, items ->
@@ -896,6 +900,19 @@ class FastKeysImeService : InputMethodService() {
             preferences.edit().putBoolean("suggestionDefaultsMerged_v1", true).apply()
         }
 
+        // Add the requested Gradle instruction and its adjacent workflow marker once.
+        if (!preferences.getBoolean("suggestionGradlePairV1Merged", false)) {
+            val current = try {
+                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
+                (0 until array.length()).mapNotNull { array.optString(it).takeIf { value -> value.isNotBlank() } }
+            } catch (_: Exception) { emptyList() }
+            saveSuggestionItems((current + listOf(
+                "در فایل app/build.gradle باید تنظیمات Java و Kotlin هر دو روی نسخه 17 قرار بگیرند (در صورت لزوم)",
+                "**"
+            )).distinct())
+            preferences.edit().putBoolean("suggestionGradlePairV1Merged", true).apply()
+        }
+
         // Add the requested lower-row phrases once, while allowing later manual removal.
         if (!preferences.getBoolean("suggestionBottomRowV1Merged", false)) {
             val current = try {
@@ -922,7 +939,7 @@ class FastKeysImeService : InputMethodService() {
                 .mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
                 .distinct()
                 .filterNot { it in removedItems }
-                .filter { value -> value.any { it.isWhitespace() } }
+                .filter { value -> value == "**" || value.any { it.isWhitespace() } }
             val lower = bottomRowSuggestionItems().filter { it in savedItems }
             val upper = savedItems.filterNot { it in lower }.sortedByDescending { it.length }
             val ordered = upper + lower
@@ -943,6 +960,8 @@ class FastKeysImeService : InputMethodService() {
     )
 
     private fun prioritySuggestionItems(): List<String> = listOf(
+        "در فایل app/build.gradle باید تنظیمات Java و Kotlin هر دو روی نسخه 17 قرار بگیرند (در صورت لزوم)",
+        "**",
         "ادامه این پروژه اگر ممکنه لطفاً 🦾🌹",
         "پروژه این ساختار را بیار برای دانلود",
         "حالا بیا این کار را انجام بده :",

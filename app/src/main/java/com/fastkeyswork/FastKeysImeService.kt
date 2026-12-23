@@ -494,11 +494,26 @@ class FastKeysImeService : InputMethodService() {
         // Requested left-to-right order: All, Select, Paste, Copy, standalone Undo,
         // then a centered vertical Redo/Emoji pair.
         key(tools, "All", .66f, size = 12f) { editAction(android.R.id.selectAll, android.view.KeyEvent.KEYCODE_A) }
+        key(tools, if (selectionMode) "Select✓" else "Select", .55f, size = 11f) {
+            selectionMode = !selectionMode
+            Toast.makeText(this, if (selectionMode) "انتخاب با فلش‌ها فعال شد" else "انتخاب با فلش‌ها غیرفعال شد", Toast.LENGTH_SHORT).show()
+            refreshKeyboard()
+        }
         key(tools, "Paste", .76f, size = 12f) { editAction(android.R.id.paste, android.view.KeyEvent.KEYCODE_V) }
         key(tools, "Copy", .76f, size = 12f) { editAction(android.R.id.copy, android.view.KeyEvent.KEYCODE_C) }
         key(tools, "Undo", .76f, size = 12f) {
             sendShortcut(android.view.KeyEvent.KEYCODE_Z)
         }
+        // Redo and Emoji share one vertically stacked, center-aligned tool column.
+        stackedTool("Redo", "😀", .76f,
+            { sendShortcut(android.view.KeyEvent.KEYCODE_Y) },
+            {
+                page = if (page == PAGE_EMOJI) PAGE_LETTERS else PAGE_EMOJI
+                refreshKeyboard()
+            })
+        stackedTool("#+=", "اعراب", .78f,
+            { page = if (page == PAGE_SYMBOLS) PAGE_LETTERS else PAGE_SYMBOLS; refreshKeyboard() },
+            { page = if (page == PAGE_ARABIC) PAGE_LETTERS else PAGE_ARABIC; refreshKeyboard() })
         key(tools, "Setup", .82f, size = 12f) {
             startActivity(android.content.Intent(this, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         }
@@ -533,46 +548,6 @@ class FastKeysImeService : InputMethodService() {
         }
         if (prefs().getBoolean("showCopyToolsRow", true)) {
             root.addView(toolsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60f * scale).coerceAtLeast(dp(40f))))
-        }
-
-        // Dedicated vertical action column: four full-width keys, with the narrower Select key below.
-        val verticalActions = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
-        }
-        fun verticalAction(label: String, action: () -> Unit) {
-            val button = key(verticalActions, label, 1f, size = 12f, action = action)
-            button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34f * scale).coerceAtLeast(dp(26f))).apply {
-                setMargins(dp(2f), dp(1f), dp(2f), dp(1f))
-            }
-        }
-        verticalAction("Redo") { sendShortcut(android.view.KeyEvent.KEYCODE_Y) }
-        verticalAction("😀") {
-            page = if (page == PAGE_EMOJI) PAGE_LETTERS else PAGE_EMOJI
-            refreshKeyboard()
-        }
-        verticalAction("#+=") {
-            page = if (page == PAGE_SYMBOLS) PAGE_LETTERS else PAGE_SYMBOLS
-            refreshKeyboard()
-        }
-        verticalAction("اعراب") {
-            page = if (page == PAGE_ARABIC) PAGE_LETTERS else PAGE_ARABIC
-            refreshKeyboard()
-        }
-        val verticalSelect = key(verticalActions, if (selectionMode) "Select✓" else "Select", .66f, size = 11f) {
-            selectionMode = !selectionMode
-            Toast.makeText(this, if (selectionMode) "انتخاب با فلش‌ها فعال شد" else "انتخاب با فلش‌ها غیرفعال شد", Toast.LENGTH_SHORT).show()
-            refreshKeyboard()
-        }
-        verticalSelect.layoutParams = LinearLayout.LayoutParams(dp(150f * scale).coerceAtLeast(dp(90f)), dp(34f * scale).coerceAtLeast(dp(26f))).apply {
-            topMargin = dp(2f)
-            bottomMargin = dp(2f)
-        }
-        if (prefs().getBoolean("showCopyToolsRow", true)) {
-            root.addView(verticalActions, LinearLayout.LayoutParams(dp(170f * scale).coerceAtLeast(dp(110f)), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-            })
         }
 
         // Compact symbol row: calculator, paired marks and frequently used operators stay together at the left.

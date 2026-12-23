@@ -773,3 +773,24 @@ IMPLEMENTED IN SOURCE
 PARTIAL / NEEDS DEVICE TESTING
 - Confirm that enlarged labels fit all buttons on the target phone without clipping or overlap.
 - Run Gradle :app:assembleDebug and install/test the APK.
+
+
+USER REQUEST UPDATE (2026-12-23)
+IMPLEMENTED IN SOURCE
+- Added the Persian tanwin mark «ً» immediately after «=» in the fixed symbol row.
+- Variant popup selection now dismisses and clears the popup reference before inserting the selected item; the popup delete control also closes before deleting.
+- Added the following unique phrases immediately after «پیشنهاد» in the third suggestion row, in the requested order: «پاسخ کدنویس Chat 4»، «کدنویس Chat 4»، «InWorking»، «فایل»، «پوشه»، «ببین»، «اینکه»، «من فکر می کنم»، «من پیشنهاد می کنم»، «Clouflare».
+- Existing saved suggestion lists are normalized against the priority order when read, so the new entries are added without duplicating existing phrases.
+PARTIAL / NEEDS DEVICE TESTING
+- Verify popup dismissal on the target keyboard/device after selecting both a variant and the popup delete control.
+- Verify the third-row left-to-right order and visibility on the target display.
+- Run Gradle :app:assembleDebug and install/test the APK.
+
+به‌روزرسانی 2026-12-23: هنگام تایپ ابتدای یک واژه، اگر واژه یا عبارت پیشنهادی با بخش تایپ‌شده آغاز شود، همان پیشنهاد با زمینه آبی روشن و شفاف و چشمک‌زن مشخص می‌شود. با تغییر ابتدای واژه، هایلایت پیشنهادهای قبلی برداشته و پیشنهادهای منطبق جدید برجسته می‌شوند.
+
+تغییر اندازه نوار پیشنهادها: با کشیدن دستگیره باریکِ لبه بالایی نوار پیشنهادها به بالا یا پایین، ارتفاع هر سه ردیف تغییر می‌کند؛ اندازه متن نیز متناسب با ارتفاع تنظیم و مقدار انتخاب‌شده ذخیره می‌شود.
+
+2026-12-23 — ماشین حساب ساده در تنظیمات
+- در صفحه تنظیمات، دکمه «ماشین حساب ساده» اضافه شد.
+- ماشین حساب دارای ارقام، اعشار، جمع، تفریق، ضرب، تقسیم، پاک‌کردن، حذف آخرین رقم و محاسبه نتیجه است.
+- تقدم ضرب و تقسیم بر جمع و تفریق و پرانتزها پشتیبانی می‌شوند؛ تقسیم بر صفر خطا نشان می‌دهد.

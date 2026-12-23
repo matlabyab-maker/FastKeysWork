@@ -10,6 +10,8 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.animation.AlphaAnimation
+import android.view.animation.Animation
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputConnection
@@ -40,6 +42,8 @@ class FastKeysImeService : InputMethodService() {
     private var hideMenuPopup: PopupWindow? = null
     private var addSuggestionMode = false
     private var suggestionDraft = StringBuilder()
+    private val suggestionHighlightViews = mutableMapOf<String, TextView>()
+    private var lastSuggestionPrefix = ""
 
     companion object {
         private const val PAGE_LETTERS = 0
@@ -53,6 +57,43 @@ class FastKeysImeService : InputMethodService() {
     private fun dp(value: Float): Int = (value * resources.displayMetrics.density).toInt().coerceAtLeast(1)
 
     override fun onCreateInputView(): View = buildKeyboard()
+
+    override fun onUpdateSelection(
+        oldSelStart: Int, oldSelEnd: Int,
+        newSelStart: Int, newSelEnd: Int,
+        candidatesStart: Int, candidatesEnd: Int
+    ) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        if (!addSuggestionMode && suggestionHighlightViews.isNotEmpty()) {
+            handler.post { updateMatchingSuggestionHighlights() }
+        }
+    }
+
+    private fun updateMatchingSuggestionHighlights() {
+        val before = currentInputConnection?.getTextBeforeCursor(100, 0)?.toString().orEmpty()
+        val prefix = before.split(Regex("[\\s\\p{Punct}؟،؛]+"))
+            .lastOrNull().orEmpty().trim().lowercase()
+        if (prefix == lastSuggestionPrefix) return
+        lastSuggestionPrefix = prefix
+        suggestionHighlightViews.forEach { (phrase, chip) ->
+            chip.clearAnimation()
+            val match = prefix.isNotEmpty() && phrase.lowercase().startsWith(prefix) && phrase.length > prefix.length
+            val fill = if (match) Color.argb(95, 70, 160, 255) else prefs().getInt("appearance_suggestions_bg", Color.WHITE)
+            val stroke = if (match) Color.rgb(75, 155, 245) else Color.rgb(205, 211, 222)
+            chip.background = GradientDrawable().apply {
+                setColor(fill)
+                cornerRadius = dp(5f).toFloat()
+                setStroke(dp(if (match) 2f else 1f), stroke)
+            }
+            if (match) {
+                chip.startAnimation(AlphaAnimation(0.45f, 1f).apply {
+                    duration = 650L
+                    repeatMode = Animation.REVERSE
+                    repeatCount = Animation.INFINITE
+                })
+            }
+        }
+    }
 
     private fun buildKeyboard(): View {
         val scale = (prefs().getInt("keyboardScale", 100) / 100f).coerceIn(.10f, 1f)
@@ -152,14 +193,29 @@ class FastKeysImeService : InputMethodService() {
         }
 
         // Compact, persistent suggestion area: two half-key-height lines.
+        suggestionHighlightViews.clear()
+        lastSuggestionPrefix = "\u0000"
         val suggestionItems = readSuggestionItems()
         val suggestionBg = prefs().getInt("appearance_suggestions_bg", Color.WHITE)
         val suggestionText = prefs().getInt("appearance_suggestions_text", navy)
-        val suggestionHeight = (27f * prefs().getInt("appearance_suggestions_height", 100).coerceIn(60, 150) / 100f).toInt().coerceAtLeast(16)
+        var suggestionHeight = (27f * prefs().getInt("appearance_suggestions_height", 100).coerceIn(60, 220) / 100f).toInt().coerceAtLeast(16)
         val suggestionBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(suggestionBg)
         }
+        // A dedicated grab strip at the upper edge resizes all three suggestion rows.
+        val resizeHandle = TextView(this).apply {
+            text = "⋯"
+            gravity = Gravity.CENTER
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(Color.rgb(105, 130, 160))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(232, 239, 247))
+                cornerRadius = dp(4f).toFloat()
+            }
+            contentDescription = "لبه بالایی را بکشید تا ارتفاع نوار پیشنهادها و اندازه متن تغییر کند"
+        }
+        suggestionBox.addView(resizeHandle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(9f)))
         val suggestionRows = listOf(row(), row(), row()).onEach {
             it.layoutDirection = View.LAYOUT_DIRECTION_LTR
             it.gravity = Gravity.START or Gravity.CENTER_VERTICAL
@@ -173,6 +229,41 @@ class FastKeysImeService : InputMethodService() {
             }
             suggestionBox.addView(scroll, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(suggestionHeight.toFloat())))
+        }
+        val baseSuggestionFontSize = prefs().getInt("appearance_suggestions_textSize", prefs().getInt("suggestionTextSize", 12)).toFloat().coerceIn(8f, 40f)
+        var resizeStartY = 0f
+        var resizeStartHeight = suggestionHeight
+        resizeHandle.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    resizeStartY = event.rawY
+                    resizeStartHeight = suggestionHeight
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val newHeight = (resizeStartHeight + (event.rawY - resizeStartY) / resources.displayMetrics.density)
+                        .toInt().coerceIn(16, 60)
+                    if (newHeight != suggestionHeight) {
+                        suggestionHeight = newHeight
+                        suggestionRows.forEach { rowView ->
+                            val scrollView = rowView.parent as? HorizontalScrollView
+                            (scrollView?.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                                lp.height = dp(suggestionHeight.toFloat())
+                                scrollView.layoutParams = lp
+                            }
+                        }
+                        val scaledText = (baseSuggestionFontSize * suggestionHeight / 27f).coerceIn(8f, 40f)
+                        suggestionHighlightViews.values.forEach { it.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, scaledText) }
+                        resizeHandle.requestLayout()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    prefs().edit().putInt("appearance_suggestions_height", (suggestionHeight * 100 / 27).coerceIn(60, 220)).apply()
+                    true
+                }
+                else -> true
+            }
         }
         val suggestionFontSize = prefs().getInt("suggestionTextSize", 12).toFloat().coerceIn(8f, 14f)
         // Keep the twelve prioritized phrases in row one, existing phrases in row two,
@@ -192,7 +283,7 @@ class FastKeysImeService : InputMethodService() {
                 maxLines = 1
                 includeFontPadding = false
                 setTextColor(suggestionText)
-                this.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, prefs().getInt("appearance_suggestions_textSize", suggestionFontSize.toInt()).toFloat().coerceIn(8f, 40f))
+                this.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, (prefs().getInt("appearance_suggestions_textSize", suggestionFontSize.toInt()).toFloat().coerceIn(8f, 40f) * suggestionHeight / 27f).coerceIn(8f, 40f))
                 setPadding(0, 0, 0, 0)
                 background = GradientDrawable().apply {
                     setColor(suggestionBg)
@@ -212,6 +303,7 @@ class FastKeysImeService : InputMethodService() {
                     }
                     minWidth = kotlin.math.ceil(referencePaint.measureText("تنظیمات") + dp(10f)).toInt()
                 }
+                suggestionHighlightViews[item] = this
                 setOnClickListener { commit(item) }
                 setOnLongClickListener {
                     val updated = readSuggestionItems().toMutableList()
@@ -389,7 +481,7 @@ class FastKeysImeService : InputMethodService() {
             isFillViewport = false
             addView(symbolStripRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
-        val defaultSymbolOrder = listOf("«", "»", ",", "×", "÷", "-", "_", "=", "(", ")", "[", "]", "{", "}", "<", ">", "|", "✓", "!", "+", "°", "~", "/", "&", "؛", "٪", "•", "∆")
+        val defaultSymbolOrder = listOf("«", "»", ",", "×", "÷", "-", "_", "=", "ً", "(", ")", "[", "]", "{", "}", "<", ">", "|", "✓", "!", "+", "°", "~", "/", "&", "؛", "٪", "•", "∆")
         val savedOrder = try {
             val raw = prefs().getString("mainSymbolOrder", null)
             if (raw.isNullOrBlank()) emptyList() else {
@@ -911,7 +1003,11 @@ class FastKeysImeService : InputMethodService() {
             text = "⌫"; gravity = Gravity.CENTER; includeFontPadding = false
             setTextColor(Color.WHITE); setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 25f)
             background = GradientDrawable().apply { setColor(red); cornerRadius = dp(7f).toFloat() }
-            setOnClickListener { deleteOne(); suggestionsPopup?.dismiss() }
+            setOnClickListener {
+                suggestionsPopup?.dismiss()
+                suggestionsPopup = null
+                deleteOne()
+            }
         }
         strip.addView(popupDelete, LinearLayout.LayoutParams(dp(58f), dp(60f)).apply { setMargins(dp(2f), 0, dp(2f), 0) })
         variants.distinct().forEach { variant ->
@@ -928,7 +1024,11 @@ class FastKeysImeService : InputMethodService() {
                     setColor(Color.rgb(255, 248, 218))
                     cornerRadius = dp(7f).toFloat()
                 }
-                setOnClickListener { commit(variant); suggestionsPopup?.dismiss() }
+                setOnClickListener {
+                    suggestionsPopup?.dismiss()
+                    suggestionsPopup = null
+                    commit(variant)
+                }
             }
             strip.addView(button, LinearLayout.LayoutParams(dp(58f), dp(60f)).apply {
                 setMargins(dp(2f), 0, dp(2f), 0)
@@ -1063,6 +1163,16 @@ class FastKeysImeService : InputMethodService() {
             "تذکر :",
             "[قطعی]",
             "پیشنهاد",
+            "پاسخ کدنویس Chat 4",
+            "کدنویس Chat 4",
+            "InWorking",
+            "فایل",
+            "پوشه",
+            "ببین",
+            "اینکه",
+            "من فکر می کنم",
+            "من پیشنهاد می کنم",
+            "Clouflare",
             "متن",
             "رنگ",
             "انتخاب",

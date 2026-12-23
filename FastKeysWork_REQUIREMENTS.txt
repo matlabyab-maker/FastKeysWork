@@ -751,3 +751,25 @@ NOT IMPLEMENTED / PENDING USER REQUESTS (2026-12-18)
 - Make the Hide button slightly wider.
 
 These items are recorded as pending requirements only. They are NOT implemented or device-tested in this archive.
+
+
+USER REQUEST UPDATE (2026-12-23)
+IMPLEMENTED IN SOURCE
+- Reduced the fixed symbol row key height by one-third (50.4dp to 33.6dp before the existing scale/height preferences); reduced its containing row height proportionally (54dp to 36dp).
+- Changed the small corner-number marks on the fixed symbol keys to brown; other key corner marks retain their existing color.
+- Added the requested phrases to the dedicated third suggestion row, immediately after «تذکر :» in the requested order: [قطعی]، پیشنهاد، متن، رنگ، انتخاب، کدخواهی، توضیح بده، قرار، ارتفاع، بده، بساز، بگذار، من، دیگر، صفحه.
+- Added a versioned one-time migration so these new suggestions are added to existing installations as well as fresh installs, without duplicating existing entries.
+
+DEVICE TESTING STILL REQUIRED
+- Confirm the reduced fixed-symbol row height and brown corner marks on the target phone.
+- Confirm the new third-row phrases appear immediately after «تذکر :» from the physical left and remain readable at the selected keyboard scale.
+- Gradle assembleDebug and installation testing have not been run in this environment.
+
+
+USER REQUEST UPDATE (2026-12-23)
+IMPLEMENTED IN SOURCE
+- Enlarged the labels in the two rows immediately above the number row: the tools row labels are increased by 20%, and the fixed-symbol row labels are increased from 24sp to 28.8sp (20%).
+- Existing keyboard scale and symbol text scaling behavior are preserved.
+PARTIAL / NEEDS DEVICE TESTING
+- Confirm that enlarged labels fit all buttons on the target phone without clipping or overlap.
+- Run Gradle :app:assembleDebug and install/test the APK.

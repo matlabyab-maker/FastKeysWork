@@ -72,7 +72,7 @@ class FastKeysImeService : InputMethodService() {
             parent: LinearLayout, label: String, weight: Float = 1f, bg: Int = cream,
             size: Float = textSize, longAction: (() -> Unit)? = null,
             variants: List<String> = emptyList(), textColor: Int = navy,
-            cornerMark: String? = null, action: (() -> Unit)? = null
+            cornerMark: String? = null, cornerMarkColor: Int = Color.YELLOW, action: (() -> Unit)? = null
         ): Button {
             val toolLabels = setOf("←", "→", "↑", "↓", "Undo", "Redo", "Copy", "Paste", "All", "Select", "Select✓", "😀", "#+=", "اعراب", "Setup")
             val section = when {
@@ -88,7 +88,7 @@ class FastKeysImeService : InputMethodService() {
             val styledSize = prefs().getInt("appearance_${section}_textSize", size.toInt().coerceIn(8, 40)).toFloat().coerceIn(8f, 40f)
             val b = object : Button(this) {
                 private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.YELLOW
+                    color = cornerMarkColor
                     setTextSize(dp(13f).toFloat())
                     typeface = Typeface.DEFAULT_BOLD
                 }
@@ -368,6 +368,16 @@ class FastKeysImeService : InputMethodService() {
             isFillViewport = false
             addView(tools, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
+        // Make labels in the first row above the number row more readable.
+        for (i in 0 until tools.childCount) {
+            val child = tools.getChildAt(i)
+            if (child is Button) {
+                child.setTextSize(
+                    android.util.TypedValue.COMPLEX_UNIT_PX,
+                    child.textSize * 1.20f
+                )
+            }
+        }
         if (prefs().getBoolean("showCopyToolsRow", true)) {
             root.addView(toolsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60f * scale).coerceAtLeast(dp(40f))))
         }
@@ -406,13 +416,14 @@ class FastKeysImeService : InputMethodService() {
             val cornerNumber = symbolCornerNumbers[index % symbolCornerNumbers.length].toString()
             val symbolKey = key(
                 symbolStripRow, symbol, weight = 1f, size = 36f,
-                longAction = { repeatSymbol(symbol) }, cornerMark = cornerNumber
+                longAction = { repeatSymbol(symbol) }, cornerMark = cornerNumber,
+                cornerMarkColor = brown
             ) { commit(symbol) }
             // Symbol-row keys match the main key-row height and are slightly wider.
-            symbolKey.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, (24f * scale.coerceAtLeast(.45f)).coerceIn(8f, 64f))
+            symbolKey.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, (28.8f * scale.coerceAtLeast(.45f)).coerceIn(8f, 64f))
             symbolKey.layoutParams = (symbolKey.layoutParams as LinearLayout.LayoutParams).apply {
                 width = dp(42f)
-                height = dp(50.4f * scale * prefs().getInt("appearance_symbols_height", 100).coerceIn(60, 150) / 100f).coerceAtLeast(dp(18f))
+                height = dp(33.6f * scale * prefs().getInt("appearance_symbols_height", 100).coerceIn(60, 150) / 100f).coerceAtLeast(dp(18f))
                 weight = 0f
             }
             symbolKey.setOnTouchListener { view, event ->
@@ -428,7 +439,7 @@ class FastKeysImeService : InputMethodService() {
             }
         }
         if (prefs().getBoolean("showBracketSymbolsRow", true)) {
-            root.addView(symbolScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(54f * scale * prefs().getInt("appearance_symbols_height", 100).coerceIn(60, 150) / 100f).coerceAtLeast(dp(24f))))
+            root.addView(symbolScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36f * scale * prefs().getInt("appearance_symbols_height", 100).coerceIn(60, 150) / 100f).coerceAtLeast(dp(24f))))
         }
 
         // The number row sits directly above the alphabet and follows the active language.
@@ -1007,6 +1018,16 @@ class FastKeysImeService : InputMethodService() {
             preferences.edit().putBoolean("suggestionVocabularyRowV1Merged", true).apply()
         }
 
+        // Add the newly requested third-row terms once on existing installations.
+        if (!preferences.getBoolean("suggestionVocabularyRowV2Merged", false)) {
+            val current = try {
+                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
+                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
+            } catch (_: Exception) { emptyList() }
+            saveSuggestionItems((current + vocabularyRowSuggestionItems()).distinct())
+            preferences.edit().putBoolean("suggestionVocabularyRowV2Merged", true).apply()
+        }
+
         val raw = preferences.getString("suggestionItemsJson", "[]") ?: "[]"
         return try {
             val array = org.json.JSONArray(raw)
@@ -1040,6 +1061,21 @@ class FastKeysImeService : InputMethodService() {
             "پروژه",
             "ترتیب",
             "تذکر :",
+            "[قطعی]",
+            "پیشنهاد",
+            "متن",
+            "رنگ",
+            "انتخاب",
+            "کدخواهی",
+            "توضیح بده",
+            "قرار",
+            "ارتفاع",
+            "بده",
+            "بساز",
+            "بگذار",
+            "من",
+            "دیگر",
+            "صفحه",
             "ادامه بده",
             "بزرگترین",
             "کوچکترین",

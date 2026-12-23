@@ -2,6 +2,10 @@ package com.fastkeyswork
 
 import android.inputmethodservice.InputMethodService
 import android.graphics.Color
+import android.content.ContentValues
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -19,6 +23,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.HorizontalScrollView
 import android.widget.PopupWindow
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 
@@ -254,41 +259,54 @@ class FastKeysImeService : InputMethodService() {
         suggestionBox.addView(firstSuggestionLine, 0, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(suggestionHeight.toFloat())))
         val baseSuggestionFontSize = prefs().getInt("appearance_suggestions_textSize", prefs().getInt("suggestionTextSize", 12)).toFloat().coerceIn(8f, 40f)
-        var resizeStartY = 0f
-        var resizeStartHeight = suggestionHeight
-        resizeHandle.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    resizeStartY = event.rawY
-                    resizeStartHeight = suggestionHeight
-                    true
+        fun applySuggestionHeight(newHeight: Int) {
+            suggestionHeight = newHeight.coerceIn(16, 60)
+            suggestionScrolls.forEach { scrollView ->
+                (scrollView.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                    lp.height = dp(suggestionHeight.toFloat())
+                    scrollView.layoutParams = lp
                 }
-                MotionEvent.ACTION_MOVE -> {
-                    val newHeight = (resizeStartHeight + (event.rawY - resizeStartY) / resources.displayMetrics.density)
-                        .toInt().coerceIn(16, 60)
-                    if (newHeight != suggestionHeight) {
-                        suggestionHeight = newHeight
-                        suggestionScrolls.forEach { scrollView ->
-                            (scrollView.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
-                                lp.height = dp(suggestionHeight.toFloat())
-                                scrollView.layoutParams = lp
-                            }
-                        }
-                        (firstSuggestionLine.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
-                            lp.height = dp(suggestionHeight.toFloat())
-                            firstSuggestionLine.layoutParams = lp
-                        }
-                        val scaledText = (baseSuggestionFontSize * suggestionHeight / 27f).coerceIn(8f, 40f)
-                        suggestionHighlightViews.values.forEach { it.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, scaledText) }
-                    }
-                    true
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    prefs().edit().putInt("appearance_suggestions_height", (suggestionHeight * 100 / 27).coerceIn(60, 220)).apply()
-                    true
-                }
-                else -> true
             }
+            (firstSuggestionLine.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                lp.height = dp(suggestionHeight.toFloat())
+                firstSuggestionLine.layoutParams = lp
+            }
+            val scaledText = (baseSuggestionFontSize * suggestionHeight / 27f).coerceIn(8f, 40f)
+            suggestionHighlightViews.values.forEach { it.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, scaledText) }
+            prefs().edit().putInt("appearance_suggestions_height", (suggestionHeight * 100 / 27).coerceIn(60, 220)).apply()
+        }
+        resizeHandle.setOnClickListener {
+            val dialogContent = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(20f), dp(12f), dp(20f), dp(8f))
+            }
+            val valueLabel = TextView(this).apply {
+                gravity = Gravity.CENTER
+                setTextColor(navy)
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f)
+            }
+            val slider = SeekBar(this).apply { max = 100 }
+            fun showValue(progress: Int) {
+                valueLabel.text = "ارتفاع نوارها: $progress٪"
+            }
+            val initialProgress = (((suggestionHeight - 16) * 100f) / 44f).toInt().coerceIn(0, 100)
+            slider.progress = initialProgress
+            showValue(initialProgress)
+            slider.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    showValue(progress)
+                    applySuggestionHeight(16 + (44f * progress / 100f).toInt())
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+            dialogContent.addView(valueLabel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34f)))
+            dialogContent.addView(slider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f)))
+            android.app.AlertDialog.Builder(this)
+                .setTitle("تغییر ارتفاع نوارها")
+                .setView(dialogContent)
+                .setPositiveButton("بستن", null)
+                .show()
         }
         val suggestionFontSize = prefs().getInt("suggestionTextSize", 12).toFloat().coerceIn(8f, 14f)
         // Keep the twelve prioritized phrases in row one, existing phrases in row two,
@@ -529,11 +547,11 @@ class FastKeysImeService : InputMethodService() {
         }
         val symbolCornerNumbers = "۱۲۳۴۵۶۷۸۹۰"
         symbolOrder.forEachIndexed { index, symbol ->
-            // Number the symbol keys from the physical left; use single Persian digits 1–9, 0, then repeat.
-            val cornerNumber = symbolCornerNumbers[index % symbolCornerNumbers.length].toString()
+            // Show numeric shortcuts only on the first ten fixed-symbol keys.
+            val cornerNumber = symbolCornerNumbers.getOrNull(index)?.toString()
             val symbolKey = key(
                 symbolStripRow, symbol, weight = 1f, size = 36f,
-                longAction = { repeatSymbol(symbol) }, cornerMark = cornerNumber,
+                longAction = { cornerNumber?.let { commit(it) } }, cornerMark = cornerNumber,
                 cornerMarkColor = brown
             ) { commit(symbol) }
             // Symbol-row keys match the main key-row height and are slightly wider.
@@ -547,10 +565,7 @@ class FastKeysImeService : InputMethodService() {
                 val drawable = view.background as? GradientDrawable
                 when (event.action) {
                     MotionEvent.ACTION_DOWN -> drawable?.setColor(Color.rgb(255, 255, 150))
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        drawable?.setColor(cream)
-                        stopRepeat()
-                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> drawable?.setColor(prefs().getInt("appearance_symbols_bg", cream))
                 }
                 false
             }
@@ -1175,6 +1190,14 @@ class FastKeysImeService : InputMethodService() {
             val upper = savedItems.filterNot { it in lower || it in vocabulary }.sortedByDescending { it.length }
             val ordered = upper + lower + vocabulary
             if (ordered != savedItems) saveSuggestionItems(ordered)
+            // The Documents text file is the user-editable source of truth when present.
+            val fileItems = readExternalSuggestionFile()
+            if (fileItems != null) {
+                val cleaned = fileItems.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                if (cleaned.isNotEmpty()) return orderSuggestionItems(cleaned)
+            } else {
+                writeExternalSuggestionFile(ordered)
+            }
             ordered
         } catch (_: Exception) { emptyList() }
     }
@@ -1409,7 +1432,65 @@ class FastKeysImeService : InputMethodService() {
             .distinct()
             .sortedByDescending { it.length }
             .forEach { array.put(it) }
+        val cleaned = items.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sortedByDescending { it.length }
         prefs().edit().putString("suggestionItemsJson", array.toString()).apply()
+        writeExternalSuggestionFile(cleaned)
+    }
+
+    private fun orderSuggestionItems(items: List<String>): List<String> {
+        val lower = bottomRowSuggestionItems().filter { it in items }
+        val vocabulary = vocabularyRowSuggestionItems().filter { it in items }
+        val upper = items.filterNot { it in lower || it in vocabulary }
+        return upper + lower + vocabulary
+    }
+
+    private val suggestionFileName = "FastKeysWork_Suggested_Texts.txt"
+
+    /** Returns null when the public Documents file does not exist or cannot be read. */
+    private fun readExternalSuggestionFile(): List<String>? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        return try {
+            val collection = MediaStore.Files.getContentUri("external")
+            val projection = arrayOf(MediaStore.MediaColumns._ID)
+            val selection = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=?"
+            contentResolver.query(collection, projection, selection, arrayOf(suggestionFileName, "Documents/"), null)?.use { cursor ->
+                if (!cursor.moveToFirst()) return null
+                val uri = Uri.withAppendedPath(collection, cursor.getLong(0).toString())
+                contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                    reader.readLines().map { it.substringBefore("#").trim() }
+                        .filter { it.isNotEmpty() }.distinct()
+                }
+            }
+        } catch (_: Exception) { null }
+    }
+
+    /** Creates/updates Documents/FastKeysWork_Suggested_Texts.txt without broad storage permission. */
+    private fun writeExternalSuggestionFile(items: List<String>) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || items.isEmpty()) return
+        try {
+            val collection = MediaStore.Files.getContentUri("external")
+            val selection = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=?"
+            var uri: Uri? = null
+            contentResolver.query(collection, arrayOf(MediaStore.MediaColumns._ID), selection,
+                arrayOf(suggestionFileName, "Documents/"), null)?.use { cursor ->
+                if (cursor.moveToFirst()) uri = Uri.withAppendedPath(collection, cursor.getLong(0).toString())
+            }
+            if (uri == null) {
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, suggestionFileName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, "Documents/")
+                }
+                uri = contentResolver.insert(collection, values)
+            }
+            uri?.let { target ->
+                contentResolver.openOutputStream(target, "wt")?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
+                    writer.write("# FastKeysWork suggested words and phrases\n")
+                    writer.write("# Edit this file: one word or phrase per line. Lines starting with # are ignored.\n")
+                    items.map { it.trim() }.filter { it.isNotEmpty() }.distinct().forEach { writer.write(it + "\n") }
+                }
+            }
+        } catch (_: Exception) { /* Keep the keyboard usable if Documents is unavailable. */ }
     }
 
     private fun refreshKeyboard() { setInputView(buildKeyboard()) }

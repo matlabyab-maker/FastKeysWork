@@ -50,32 +50,53 @@ class MainActivity : Activity() {
         addSlider(root, "اندازه کیبورد", "keyboardScale", 10, 100, 100, "%")
         root.addView(actionButton("ماشین حساب ساده") { showCalculator() })
 
-        root.addView(TextView(this).apply {
+        val appearanceContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = android.view.View.GONE
+        }
+        val appearanceToggle = toggleButton("⚙ تنظیمات نوارها و بخش‌ها  ▾") { button ->
+            val opening = appearanceContainer.visibility != android.view.View.VISIBLE
+            appearanceContainer.visibility = if (opening) android.view.View.VISIBLE else android.view.View.GONE
+            button.text = if (opening) "⚙ تنظیمات نوارها و بخش‌ها  ▴" else "⚙ تنظیمات نوارها و بخش‌ها  ▾"
+        }
+        root.addView(appearanceToggle)
+        appearanceContainer.addView(TextView(this).apply {
             text = "🎨 ظاهر و اندازه بخش‌ها"; textSize = 22f; gravity = Gravity.CENTER
-            setTextColor(0xFF102B65.toInt()); setPadding(0, 26, 0, 10)
+            setTextColor(0xFF102B65.toInt()); setPadding(0, 18, 0, 8)
         })
-        root.addView(TextView(this).apply {
-            text = "برای هر بخش، رنگ کلیدها، رنگ نوشته و ارتفاع را جداگانه تنظیم کنید. تغییرات پس از بازسازی کیبورد اعمال می‌شوند."
+        appearanceContainer.addView(TextView(this).apply {
+            text = "برای مشاهده یا تغییر تنظیمات هر بخش، عنوان همان بخش را باز کنید. تغییرات پس از بازسازی کیبورد اعمال می‌شوند."
             textSize = 14f; setTextColor(0xFF102B65.toInt())
         })
         sections.forEach { (title, id) ->
             val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; setPadding(12, 10, 12, 10)
+                orientation = LinearLayout.VERTICAL; setPadding(10, 8, 10, 8)
                 setBackgroundColor(Color.WHITE)
             }
-            card.addView(TextView(this).apply { text = title; textSize = 18f; setTextColor(0xFF102B65.toInt()) })
-            card.addView(actionButton("انتخاب رنگ کلیدها") { chooseColor(id, "bg") })
-            card.addView(actionButton("انتخاب رنگ نوشته‌ها") { chooseColor(id, "text") })
-            addSlider(card, "ارتفاع کلیدها", "appearance_${id}_height", 60, 150, 100, "%")
-            addSlider(card, "اندازه نوشته‌ها", "appearance_${id}_textSize", 8, 40, 20, "sp")
-            card.addView(actionButton("بازگردانی رنگ و اندازه این بخش") {
+            val controls = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                visibility = android.view.View.GONE
+            }
+            val sectionToggle = toggleButton("＋  $title") { button ->
+                val opening = controls.visibility != android.view.View.VISIBLE
+                controls.visibility = if (opening) android.view.View.VISIBLE else android.view.View.GONE
+                button.text = if (opening) "−  $title" else "＋  $title"
+            }
+            card.addView(sectionToggle)
+            controls.addView(actionButton("انتخاب رنگ کلیدها") { chooseColor(id, "bg") })
+            controls.addView(actionButton("انتخاب رنگ نوشته‌ها") { chooseColor(id, "text") })
+            addSlider(controls, "ارتفاع کلیدها", "appearance_${id}_height", 60, 150, 100, "%")
+            addSlider(controls, "اندازه نوشته‌ها", "appearance_${id}_textSize", 8, 40, 20, "sp")
+            controls.addView(actionButton("بازنشانی تنظیمات $title") {
                 prefs.edit().remove("appearance_${id}_bg").remove("appearance_${id}_text")
                     .remove("appearance_${id}_height").remove("appearance_${id}_textSize").apply()
-                Toast.makeText(this, "تنظیمات این بخش بازنشانی شد", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "تنظیمات $title بازنشانی شد", Toast.LENGTH_SHORT).show()
             })
+            card.addView(controls)
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            lp.setMargins(0, 10, 0, 10); root.addView(card, lp)
+            lp.setMargins(0, 6, 0, 6); appearanceContainer.addView(card, lp)
         }
+        root.addView(appearanceContainer)
         root.addView(actionButton("بازسازی کیبورد") {
             Toast.makeText(this, "تنظیمات ذخیره شد؛ کیبورد را یک‌بار ببندید و دوباره باز کنید.", Toast.LENGTH_LONG).show()
         })
@@ -95,6 +116,9 @@ class MainActivity : Activity() {
     }
     private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label; setOnClickListener { action() }
+    }
+    private fun toggleButton(label: String, action: (Button) -> Unit) = Button(this).apply {
+        text = label; setOnClickListener { action(this) }
     }
     private fun addSlider(root: LinearLayout, label: String, key: String, min: Int, max: Int, fallback: Int, unit: String) {
         val value = TextView(this).apply {

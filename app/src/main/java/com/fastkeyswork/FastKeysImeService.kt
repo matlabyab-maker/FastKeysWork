@@ -203,33 +203,56 @@ class FastKeysImeService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(suggestionBg)
         }
-        // A dedicated grab strip at the upper edge resizes all three suggestion rows.
-        val resizeHandle = TextView(this).apply {
-            text = "⋯"
-            gravity = Gravity.CENTER
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f)
-            setTextColor(Color.rgb(105, 130, 160))
-            background = GradientDrawable().apply {
-                setColor(Color.rgb(232, 239, 247))
-                cornerRadius = dp(4f).toFloat()
-            }
-            contentDescription = "لبه بالایی را بکشید تا ارتفاع نوار پیشنهادها و اندازه متن تغییر کند"
-        }
-        suggestionBox.addView(resizeHandle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(9f)))
+        // A compact resize control sits at the left of the first suggestion row.
+        // Drag it vertically to resize all three rows; the old full-width edge strip is removed.
         val suggestionRows = listOf(row(), row(), row()).onEach {
             it.layoutDirection = View.LAYOUT_DIRECTION_LTR
             it.gravity = Gravity.START or Gravity.CENTER_VERTICAL
         }
-        suggestionRows.forEach { contentRow ->
+        val suggestionScrolls = mutableListOf<HorizontalScrollView>()
+        val firstSuggestionLine = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+        }
+        val resizeHandle = TextView(this).apply {
+            text = "↕"
+            gravity = Gravity.CENTER
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.rgb(45, 76, 125))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(224, 234, 247))
+                cornerRadius = dp(5f).toFloat()
+                setStroke(dp(1f), Color.rgb(174, 193, 220))
+            }
+            contentDescription = "برای تغییر ارتفاع ردیف‌های پیشنهاد، عمودی بکشید"
+            isClickable = true
+        }
+        firstSuggestionLine.addView(resizeHandle, LinearLayout.LayoutParams(dp(25f), ViewGroup.LayoutParams.MATCH_PARENT).apply {
+            setMargins(dp(1f), dp(1f), dp(2f), dp(1f))
+        })
+        suggestionRows.forEachIndexed { index, contentRow ->
             val scroll = HorizontalScrollView(this).apply {
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
                 isHorizontalScrollBarEnabled = false
                 isFillViewport = false
                 addView(contentRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
             }
-            suggestionBox.addView(scroll, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(suggestionHeight.toFloat())))
+            suggestionScrolls.add(scroll)
+            val rowParams = LinearLayout.LayoutParams(
+                if (index == 0) 0 else ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(suggestionHeight.toFloat())
+            )
+            if (index == 0) {
+                rowParams.weight = 1f
+                firstSuggestionLine.addView(scroll, rowParams)
+            } else {
+                suggestionBox.addView(scroll, rowParams)
+            }
         }
+        suggestionBox.addView(firstSuggestionLine, 0, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(suggestionHeight.toFloat())))
         val baseSuggestionFontSize = prefs().getInt("appearance_suggestions_textSize", prefs().getInt("suggestionTextSize", 12)).toFloat().coerceIn(8f, 40f)
         var resizeStartY = 0f
         var resizeStartHeight = suggestionHeight
@@ -245,16 +268,18 @@ class FastKeysImeService : InputMethodService() {
                         .toInt().coerceIn(16, 60)
                     if (newHeight != suggestionHeight) {
                         suggestionHeight = newHeight
-                        suggestionRows.forEach { rowView ->
-                            val scrollView = rowView.parent as? HorizontalScrollView
-                            (scrollView?.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                        suggestionScrolls.forEach { scrollView ->
+                            (scrollView.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
                                 lp.height = dp(suggestionHeight.toFloat())
                                 scrollView.layoutParams = lp
                             }
                         }
+                        (firstSuggestionLine.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                            lp.height = dp(suggestionHeight.toFloat())
+                            firstSuggestionLine.layoutParams = lp
+                        }
                         val scaledText = (baseSuggestionFontSize * suggestionHeight / 27f).coerceIn(8f, 40f)
                         suggestionHighlightViews.values.forEach { it.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, scaledText) }
-                        resizeHandle.requestLayout()
                     }
                     true
                 }

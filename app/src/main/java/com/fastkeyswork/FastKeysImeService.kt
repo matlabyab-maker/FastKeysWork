@@ -342,7 +342,7 @@ class FastKeysImeService : InputMethodService() {
             sizePopup.showAsDropDown(resizeHandle, -dp(4f), dp(2f), Gravity.START)
         }
         val suggestionFontSize = prefs().getInt("suggestionTextSize", 12).toFloat().coerceIn(8f, 14f)
-        // Keep the twelve prioritized phrases in row one, existing phrases in row two,
+        // Keep prioritized phrases in row one, existing phrases in row two,
         // and the user's unique Persian vocabulary in a dedicated third row.
         val lowerOrder = bottomRowSuggestionItems().filter { it in suggestionItems }
         val vocabularyOrder = vocabularyRowSuggestionItems().filter { it in suggestionItems }
@@ -1095,7 +1095,7 @@ class FastKeysImeService : InputMethodService() {
         if (ch == "«") return listOf("»")
         if (!isEnglish) return when (ch) {
             "ی" -> listOf("ئ", "ى", "ي")
-            "ا" -> listOf("آ", "أ", "إ", "ٱ")
+            "ا" -> listOf("اً", "آ", "أ", "إ", "ٱ")
             "ک" -> listOf("ك")
             "ه" -> listOf("ة", "ۀ")
             "و" -> listOf("ؤ")
@@ -1243,7 +1243,7 @@ class FastKeysImeService : InputMethodService() {
                 val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
                 (0 until array.length()).mapNotNull { array.optString(it).takeIf { value -> value.isNotBlank() } }
             } catch (_: Exception) { emptyList() }
-            saveSuggestionItems(current.filterNot { it == "حالا بیا این کار را انجام بده" }.distinct())
+            saveSuggestionItems((current.filterNot { it == "حالا بیا این کار را انجام بده :" || it == "حالا بیا این کار را انجام بده" } + "حالا این کار را انجام بده :").distinct())
             preferences.edit().putBoolean("suggestionDuplicatePhraseRemoved_v1", true).apply()
         }
 
@@ -1310,6 +1310,34 @@ class FastKeysImeService : InputMethodService() {
             preferences.edit().putBoolean("suggestionVocabularyRowV2Merged", true).apply()
         }
 
+        // Add the newly requested first-row phrase to existing installations.
+        if (!preferences.getBoolean("suggestionProjectChangesPhraseV1Merged", false)) {
+            val current = try {
+                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
+                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
+            } catch (_: Exception) { emptyList() }
+            saveSuggestionItems((current + "این تغییرات وارد این پروژه شوند").distinct())
+            preferences.edit().putBoolean("suggestionProjectChangesPhraseV1Merged", true).apply()
+        }
+
+        // Apply the requested suggestion wording and row placement to existing installations.
+        if (!preferences.getBoolean("suggestionRowsV3Merged", false)) {
+            val current = try {
+                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
+                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
+            } catch (_: Exception) { emptyList() }
+            val updated = current.filterNot {
+                it == "حالا بیا این کار را انجام بده :" ||
+                it == "حالا بیا این کار را انجام بده" ||
+                it == "حالا این کار را انجام بده"
+            }.toMutableList()
+            updated.addAll(listOf("حالا این کار را انجام بده :", "موارد تازه برای پیگیری در این پروژه :"))
+            updated.addAll(bottomRowSuggestionItems())
+            updated.addAll(vocabularyRowSuggestionItems())
+            saveSuggestionItems(updated.distinct())
+            preferences.edit().putBoolean("suggestionRowsV3Merged", true).apply()
+        }
+
         val raw = preferences.getString("suggestionItemsJson", "[]") ?: "[]"
         return try {
             val array = org.json.JSONArray(raw)
@@ -1344,92 +1372,44 @@ class FastKeysImeService : InputMethodService() {
         } catch (_: Exception) { emptyList() }
     }
 
-    private fun vocabularyRowSuggestionItems(): List<String> {
-        // The third row is LTR: this exact unique order therefore starts at the physical left.
-        // The user's numbered item 18 is normalized to the complete word «مرحله».
-        val leftFirstPriority = listOf(
-            "پروژه",
-            "ترتیب",
-            "تذکر :",
-            "[قطعی]",
-            "پیشنهاد",
-            "پاسخ کدنویس Chat 4",
-            "کدنویس Chat 4",
-            "InWorking",
-            "فایل",
-            "پوشه",
-            "آیا",
-            "«»",
-            "()",
-            "ببین",
-            "اینکه",
-            "من فکر می کنم",
-            "من پیشنهاد می کنم",
-            "Clouflare",
-            "متن",
-            "رنگ",
-            "انتخاب",
-            "کدخواهی",
-            "توضیح بده",
-            "قرار",
-            "ارتفاع",
-            "بده",
-            "بساز",
-            "بگذار",
-            "من",
-            "دیگر",
-            "صفحه",
-            "ادامه بده",
-            "بزرگترین",
-            "کوچکترین",
-            "انتقال",
-            "شرایط",
-            "بسازش",
-            "چیدمان",
-            "پایین",
-            "بالا",
-            "همه",
-            "وارد",
-            "کمتر",
-            "بیشتر",
-            "من",
-            "تو",
-            "ساخت",
-            "مرحله",
-            "لیست"
-        )
-        val remaining = listOf(
-            "تنظیمات", "مرتب", "تنظیم", "ردیفهای", "همین جوری خوب است",
-            "اینجوری نباشد", "اینجوری", "فقط", "مراحل", "رد می کنم",
-            "اطراف", "سمت", "پوشه", "نمودار", "کلیدها", "درون", "کن", "ردیف",
-            "رنگ", "فایلهای", "فایل", "؟", "فضا", "متوسط", "دارد",
-            "نمی شود", "مناسب", "تنها", "عادی", "کادر"
-        )
-        return (leftFirstPriority + remaining).distinct()
-    }
+    private fun vocabularyRowSuggestionItems(): List<String> = listOf(
+        "پروژه",
+        "تذکر :",
+        "[قطعی]",
+        "پیشنهاد",
+        "فایل",
+        "پوشه",
+        "آیا",
+        "«»",
+        "()",
+        "کدخواهی",
+        "توضیح بده",
+        "کوچکترین",
+        "اینجوری"
+    )
 
     private fun bottomRowSuggestionItems(): List<String> = listOf(
         "پاسخ Cloudflare :",
-        "کار بعدی را شروع کنید",
-        "ابزارت درست شد ؟",
+        "پاسخ کدنویس Chat 4",
         "لطفاً درستش کن",
-        "غیرفعال است !",
-        "بیار دانلود",
-        "اصلاحش کن",
+        "قرار بده",
         "انجام بده",
-        "قرار بده"
+        "کار بعدی را شروع کنید",
+        "من فکر می کنم",
+        "توضیح بده"
     )
 
     private fun leftPrioritySuggestionItems(): List<String> = listOf(
         "پروژه این ساختار را بیار برای دانلود",
         "ادامه این پروژه اگر ممکنه لطفاً 🦾🌹",
-        "حالا بیا این کار را انجام بده :",
+        "موارد تازه برای پیگیری در این پروژه :",
+        "این تغییرات وارد این پروژه شوند",
         "اینکه لینکش خراب است !",
         "در فایل app/build.gradle باید تنظیمات Java و Kotlin هر دو روی نسخه 17 قرار بگیرند (در صورت لزوم)",
         "از روش ** برای فایل .yml در پوشه workflows استفاده کن",
-        "موارد تازه برای پیگیری در این پروژه :",
         "پروژه را دوباره بررسی کامل کن",
         "تاریخچه گفتگوی این پروژه",
+        "حالا این کار را انجام بده :",
         "حالا می خواهم یک پروژه برایم کدنویسی کنی",
         "خطاهای این ورژن :",
         "متن کامل بده"
@@ -1584,10 +1564,11 @@ class FastKeysImeService : InputMethodService() {
     }
 
     private fun orderSuggestionItems(items: List<String>): List<String> {
+        val priority = leftPrioritySuggestionItems().filter { it in items }
         val lower = bottomRowSuggestionItems().filter { it in items }
         val vocabulary = vocabularyRowSuggestionItems().filter { it in items }
-        val upper = items.filterNot { it in lower || it in vocabulary }
-        return upper + lower + vocabulary
+        val upper = items.filterNot { it in priority || it in lower || it in vocabulary }
+        return priority + upper + lower + vocabulary
     }
 
     private val suggestionFileName = "FastKeysWork_Suggested_Texts.txt"

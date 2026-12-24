@@ -392,16 +392,26 @@ class FastKeysImeService : InputMethodService() {
         val lowerOrder = bottomRowSuggestionItems().filter { it in suggestionItems }
         val vocabularyOrder = vocabularyRowSuggestionItems().filter { it in suggestionItems }
         val leftPriority = leftPrioritySuggestionItems().filter { it in suggestionItems }
+        val appendedAll = appendedSuggestionItems().filter { it in suggestionItems }
+        val appendedSet = appendedAll.toSet()
+        val appendedRows = listOf(mutableListOf<String>(), mutableListOf<String>(), mutableListOf<String>())
+        appendedAll.forEachIndexed { index, item ->
+            // If an entry was already part of an older fixed row or recent list, leave it there.
+            if (item !in leftPriority && item !in lowerOrder && item !in vocabularyOrder && item !in recentSuggestions) {
+                appendedRows[index % 3].add(item)
+            }
+        }
         val upperSuggestions = leftPriority + recentSuggestions
             .filterNot { it in leftPriority || it in lowerOrder || it in vocabularyOrder } +
             suggestionItems
-                .filterNot { it in lowerOrder || it in vocabularyOrder || it in leftPriority || it in recentSuggestions }
-                .sortedByDescending { it.length }
-        val lowerSuggestions = lowerOrder
+                .filterNot { it in lowerOrder || it in vocabularyOrder || it in leftPriority || it in recentSuggestions || it in appendedSet }
+                .sortedByDescending { it.length } + appendedRows[0]
+        val lowerSuggestions = lowerOrder + appendedRows[1]
+        val thirdRowSuggestions = vocabularyOrder + appendedRows[2]
         val suggestionRowsOrdered = mutableListOf(
             upperSuggestions.toMutableList(),
             lowerSuggestions.toMutableList(),
-            vocabularyOrder.toMutableList()
+            thirdRowSuggestions.toMutableList()
         )
         val customPositions = try {
             org.json.JSONObject(prefs().getString("suggestionCustomPositions", "{}") ?: "{}")
@@ -1598,6 +1608,26 @@ class FastKeysImeService : InputMethodService() {
             preferences.edit().putBoolean("suggestionLayoutV4Merged", true).apply()
         }
 
+        // Append both delivered Persian word lists once, preserving every existing entry.
+        // New entries are remembered separately so they can be appended after the existing
+        // contents of the three suggestion rows without reordering the old suggestions.
+        if (!preferences.getBoolean("suggestionAllWordListsV1Merged", false)) {
+            val current = readExternalSuggestionFile() ?: try {
+                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
+                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotEmpty() } }
+            } catch (_: Exception) { emptyList() }
+            val seenKeys = current.map { suggestionDedupKey(it) }.toMutableSet()
+            val additions = readBundledAdditionalSuggestionItems().filter { seenKeys.add(suggestionDedupKey(it)) }
+            val merged = (current + additions).distinctBy { suggestionDedupKey(it) }
+            saveSuggestionItems(merged)
+            val appendedJson = org.json.JSONArray()
+            additions.forEach { appendedJson.put(it) }
+            preferences.edit()
+                .putString("suggestionAppendedWordsV1Json", appendedJson.toString())
+                .putBoolean("suggestionAllWordListsV1Merged", true)
+                .apply()
+        }
+
         val raw = preferences.getString("suggestionItemsJson", "[]") ?: "[]"
         return try {
             val array = org.json.JSONArray(raw)
@@ -1610,12 +1640,14 @@ class FastKeysImeService : InputMethodService() {
                 "متن متنهای",
                 "•••••••"
             )
+            val bundledSuggestionKeys = readBundledAdditionalSuggestionItems()
+                .map { suggestionDedupKey(it) }.toSet()
             val savedItems = (0 until array.length())
                 .mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
                 .map { if (it == "فایل") "تغییر" else it }
-                .distinctBy { it.replace(Regex("\\s+"), " ").trim() }
+                .distinctBy { suggestionDedupKey(it) }
                 .filterNot { it in removedItems }
-                .filter { value -> value in leftPrioritySuggestionItems() || value in bottomRowSuggestionItems() || value in vocabularyRowSuggestionItems() || value.any { it.isWhitespace() } }
+                .filter { value -> value in leftPrioritySuggestionItems() || value in bottomRowSuggestionItems() || value in vocabularyRowSuggestionItems() || suggestionDedupKey(value) in bundledSuggestionKeys || value.any { it.isWhitespace() } }
             // Apply the same explicit row ordering used by the suggestion UI.
             // This keeps the four requested first-row phrases in their fixed positions.
             val ordered = orderSuggestionItems(savedItems)
@@ -1626,7 +1658,7 @@ class FastKeysImeService : InputMethodService() {
                 val cleaned = (fileItems + listOf("ابزارت درست شد ؟", "من فکر می کنم", "«»", "()"))
                     .map { it.trim() }.filter { it.isNotEmpty() }
                     .map { if (it == "فایل") "تغییر" else it }
-                    .distinctBy { it.replace(Regex("\\s+"), " ").trim() }
+                    .distinctBy { suggestionDedupKey(it) }
                 if (cleaned.isNotEmpty()) return orderSuggestionItems(cleaned)
             } else {
                 writeExternalSuggestionFile(ordered)
@@ -1634,6 +1666,34 @@ class FastKeysImeService : InputMethodService() {
             ordered
         } catch (_: Exception) { emptyList() }
     }
+
+    /** Normalize Persian/Arabic spelling and whitespace for global duplicate checks. */
+    private fun suggestionDedupKey(value: String): String = value
+        .replace('\u200c', ' ')
+        .replace('\u200d', ' ')
+        .replace(Regex("\\s+"), " ")
+        .trim()
+        .replace('ي', 'ی')
+        .replace('ك', 'ک')
+        .lowercase()
+
+    /** The two user-provided lists are bundled in one item-per-line UTF-8 asset. */
+    private fun readBundledAdditionalSuggestionItems(): List<String> = try {
+        assets.open("FastKeysWork_Additional_Suggestions.txt").bufferedReader(Charsets.UTF_8).useLines { lines ->
+            lines.map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinctBy { suggestionDedupKey(it) }
+                .toList()
+        }
+    } catch (_: Exception) { emptyList() }
+
+    /** Only the entries newly appended by the migration are distributed among the three rows. */
+    private fun appendedSuggestionItems(): List<String> = try {
+        val raw = prefs().getString("suggestionAppendedWordsV1Json", "[]") ?: "[]"
+        val array = org.json.JSONArray(raw)
+        (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotEmpty() } }
+            .distinctBy { suggestionDedupKey(it) }
+    } catch (_: Exception) { emptyList() }
 
     private fun vocabularyRowSuggestionItems(): List<String> = listOf(
         "پروژه",
@@ -1819,13 +1879,12 @@ class FastKeysImeService : InputMethodService() {
     )
 
     private fun saveSuggestionItems(items: List<String>) {
-        val array = org.json.JSONArray()
-        items.map { it.trim() }
+        val cleaned = items.map { it.trim() }
             .filter { it.isNotEmpty() }
-            .distinct()
+            .distinctBy { suggestionDedupKey(it) }
             .sortedByDescending { it.length }
-            .forEach { array.put(it) }
-        val cleaned = items.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sortedByDescending { it.length }
+        val array = org.json.JSONArray()
+        cleaned.forEach { array.put(it) }
         prefs().edit().putString("suggestionItemsJson", array.toString()).apply()
         writeExternalSuggestionFile(cleaned)
     }
@@ -1852,7 +1911,7 @@ class FastKeysImeService : InputMethodService() {
                 val uri = Uri.withAppendedPath(collection, cursor.getLong(0).toString())
                 contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
                     reader.readLines().map { it.substringBefore("#").trim() }
-                        .filter { it.isNotEmpty() }.distinct()
+                        .filter { it.isNotEmpty() }.distinctBy { suggestionDedupKey(it) }
                 }
             }
         } catch (_: Exception) { null }
@@ -1881,7 +1940,9 @@ class FastKeysImeService : InputMethodService() {
                 contentResolver.openOutputStream(target, "wt")?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
                     writer.write("# FastKeysWork suggested words and phrases\n")
                     writer.write("# Edit this file: one word or phrase per line. Lines starting with # are ignored.\n")
-                    items.map { it.trim() }.filter { it.isNotEmpty() }.distinct().forEach { writer.write(it + "\n") }
+                    items.map { it.trim() }.filter { it.isNotEmpty() }
+                        .distinctBy { suggestionDedupKey(it) }
+                        .forEach { writer.write(it + "\n") }
                 }
             }
         } catch (_: Exception) { /* Keep the keyboard usable if Documents is unavailable. */ }
@@ -1971,12 +2032,10 @@ class FastKeysImeService : InputMethodService() {
                 }
             }
             // Paired delimiters must leave the insertion point between their mates.
-            // Every selected suggestion gets one trailing space, except phrases
-            // ending in ':' which intentionally remain ready for a following value.
+            // Every selected suggestion gets one trailing separator space.
             // Keep the cursor inside paired delimiters while placing the space after them.
             val nextChar = connection.getTextAfterCursor(1, 0)?.toString().orEmpty()
-            val needsSpace = !suggestion.endsWith(":") &&
-                nextChar.firstOrNull()?.isWhitespace() != true
+            val needsSpace = nextChar.firstOrNull()?.isWhitespace() != true
             when (suggestion) {
                 "«»" -> {
                     connection.commitText("«", 1)

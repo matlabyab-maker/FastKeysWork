@@ -814,3 +814,18 @@ PARTIAL / NEEDS DEVICE TESTING
 
 اصلاح تازه:
 - لمس یک عبارت پیشنهادی، واژه ناقصِ بلافاصله پیش از مکان‌نما را ابتدا حذف و سپس عبارت پیشنهادی را جایگزین آن می‌کند؛ اگر متنی انتخاب شده باشد، همان متن انتخاب‌شده جایگزین می‌شود. درج عادی کلیدها بدون تغییر است.
+
+
+CONTINUATION UPDATE - 2026-12-24
+
+IMPLEMENTED IN SOURCE
+- Selecting the paired suggestion «» inserts the opening and closing marks and leaves the cursor between them.
+- Selecting the paired suggestion () inserts the opening and closing parentheses and leaves the cursor between them.
+- Selecting an ordinary text suggestion appends one space, unless whitespace is already present immediately after the cursor.
+- The suggestion-list normalization now uses the same explicit priority ordering as the visible suggestion rows. This preserves the requested first-row order, including «این تغییرات وارد این پروژه شوند» in fourth position.
+- The phrase «خطاهای این ورژن :» remains fourth in the second suggestion row.
+
+BUILD / TEST STATUS
+- ZIP integrity and required source markers were checked successfully.
+- Android Gradle build was not run: this archive has no Gradle Wrapper and the environment has no installed Gradle command or Android SDK build setup.
+- Cursor placement and spacing still require on-device confirmation in multiple editor apps, because individual InputConnection implementations may differ.

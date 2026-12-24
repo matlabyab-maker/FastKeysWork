@@ -351,14 +351,24 @@ class FastKeysImeService : InputMethodService() {
             .filterNot { it in lowerOrder || it in vocabularyOrder || it in leftPriority }
             .sortedByDescending { it.length }
         val lowerSuggestions = lowerOrder
+        fun suggestionTint(foreground: Int, background: Int, mix: Float): Int {
+            val t = mix.coerceIn(0f, 1f)
+            return Color.rgb(
+                (Color.red(foreground) * (1f - t) + Color.red(background) * t).toInt(),
+                (Color.green(foreground) * (1f - t) + Color.green(background) * t).toInt(),
+                (Color.blue(foreground) * (1f - t) + Color.blue(background) * t).toInt()
+            )
+        }
         listOf(upperSuggestions, lowerSuggestions, vocabularyOrder).forEachIndexed { rowIndex, items ->
-            items.forEach { item ->
+            items.forEachIndexed { suggestionIndex, item ->
             val chip = TextView(this).apply {
                 text = item
                 gravity = Gravity.CENTER_VERTICAL or Gravity.START
                 maxLines = 1
                 includeFontPadding = false
-                setTextColor(suggestionText)
+                // Suggested phrases appear softly, with alternating subtle shades for separation.
+                setTextColor(suggestionTint(suggestionText, suggestionBg,
+                    if (suggestionIndex % 2 == 0) 0.34f else 0.48f))
                 this.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, (prefs().getInt("appearance_suggestions_textSize", suggestionFontSize.toInt()).toFloat().coerceIn(8f, 40f) * suggestionHeight / 27f).coerceIn(8f, 40f))
                 setPadding(0, 0, 0, 0)
                 background = GradientDrawable().apply {
@@ -639,8 +649,10 @@ class FastKeysImeService : InputMethodService() {
             val symbolKey = key(
                 symbolStripRow, symbol, weight = 1f, size = 36f,
                 longAction = { cornerNumber?.let { commit(it) } }, cornerMark = cornerNumber,
-                cornerMarkColor = brown
+                cornerMarkColor = Color.rgb(20, 35, 90)
             ) { commit(symbol) }
+            // Keep symbol glyphs red and their small corner shortcut numbers navy.
+            symbolKey.setTextColor(Color.RED)
             // Symbol-row keys match the main key-row height and are slightly wider.
             symbolKey.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, (28.8f * scale.coerceAtLeast(.45f)).coerceIn(8f, 64f))
             symbolKey.layoutParams = (symbolKey.layoutParams as LinearLayout.LayoutParams).apply {
@@ -1310,6 +1322,16 @@ class FastKeysImeService : InputMethodService() {
             preferences.edit().putBoolean("suggestionVocabularyRowV2Merged", true).apply()
         }
 
+        // Add the newly requested second-row phrase to existing installations.
+        if (!preferences.getBoolean("suggestionErrorVersionRow2V1Merged", false)) {
+            val current = try {
+                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
+                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
+            } catch (_: Exception) { emptyList() }
+            saveSuggestionItems((current + bottomRowSuggestionItems()).distinct())
+            preferences.edit().putBoolean("suggestionErrorVersionRow2V1Merged", true).apply()
+        }
+
         // Add the newly requested first-row phrase to existing installations.
         if (!preferences.getBoolean("suggestionProjectChangesPhraseV1Merged", false)) {
             val current = try {
@@ -1318,6 +1340,16 @@ class FastKeysImeService : InputMethodService() {
             } catch (_: Exception) { emptyList() }
             saveSuggestionItems((current + "این تغییرات وارد این پروژه شوند").distinct())
             preferences.edit().putBoolean("suggestionProjectChangesPhraseV1Merged", true).apply()
+        }
+
+        // Add the requested phrase at position five from the left in suggestion row two.
+        if (!preferences.getBoolean("suggestionExplainAndAskCodeRow2V1Merged", false)) {
+            val current = try {
+                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
+                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
+            } catch (_: Exception) { emptyList() }
+            saveSuggestionItems((current + "توضیح و کدخواهی کن").distinct())
+            preferences.edit().putBoolean("suggestionExplainAndAskCodeRow2V1Merged", true).apply()
         }
 
         // Apply the requested suggestion wording and row placement to existing installations.
@@ -1355,10 +1387,9 @@ class FastKeysImeService : InputMethodService() {
                 .distinct()
                 .filterNot { it in removedItems }
                 .filter { value -> value in leftPrioritySuggestionItems() || value in bottomRowSuggestionItems() || value in vocabularyRowSuggestionItems() || value.any { it.isWhitespace() } }
-            val lower = bottomRowSuggestionItems().filter { it in savedItems }
-            val vocabulary = vocabularyRowSuggestionItems().filter { it in savedItems }
-            val upper = savedItems.filterNot { it in lower || it in vocabulary }.sortedByDescending { it.length }
-            val ordered = upper + lower + vocabulary
+            // Apply the same explicit row ordering used by the suggestion UI.
+            // This keeps the four requested first-row phrases in their fixed positions.
+            val ordered = orderSuggestionItems(savedItems)
             if (ordered != savedItems) saveSuggestionItems(ordered)
             // The Documents text file is the user-editable source of truth when present.
             val fileItems = readExternalSuggestionFile()
@@ -1392,6 +1423,8 @@ class FastKeysImeService : InputMethodService() {
         "پاسخ Cloudflare :",
         "پاسخ کدنویس Chat 4",
         "لطفاً درستش کن",
+        "خطاهای این ورژن :",
+        "توضیح و کدخواهی کن",
         "قرار بده",
         "انجام بده",
         "کار بعدی را شروع کنید",
@@ -1411,7 +1444,6 @@ class FastKeysImeService : InputMethodService() {
         "تاریخچه گفتگوی این پروژه",
         "حالا این کار را انجام بده :",
         "حالا می خواهم یک پروژه برایم کدنویسی کنی",
-        "خطاهای این ورژن :",
         "متن کامل بده"
     )
 
@@ -1648,7 +1680,24 @@ class FastKeysImeService : InputMethodService() {
                     connection.deleteSurroundingText(unfinishedWordLength, 0)
                 }
             }
-            connection.commitText(suggestion, 1)
+            // Paired delimiters must leave the insertion point between their mates.
+            // For ordinary suggestions, add exactly one trailing space unless the
+            // editor already has whitespace immediately after the cursor.
+            when (suggestion) {
+                "«»" -> {
+                    connection.commitText("«", 1)
+                    connection.commitText("»", 0)
+                }
+                "()" -> {
+                    connection.commitText("(", 1)
+                    connection.commitText(")", 0)
+                }
+                else -> {
+                    val nextChar = connection.getTextAfterCursor(1, 0)?.toString().orEmpty()
+                    val trailingSpace = if (nextChar.firstOrNull()?.isWhitespace() == true) "" else " "
+                    connection.commitText(suggestion + trailingSpace, 1)
+                }
+            }
         } finally {
             connection.endBatchEdit()
         }

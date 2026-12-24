@@ -871,3 +871,40 @@ NEEDS DEVICE TESTING
 FILES CHANGED IN THIS UPDATE
 - `app/src/main/java/com/fastkeyswork/FastKeysImeService.kt`
 - `FastKeysWork_REQUIREMENTS.txt`
+
+
+USER REQUEST UPDATE (2026-12-24 — suggestion rows and typography)
+
+IMPLEMENTED IN SOURCE
+- Restored a visible ↕ resize handle beside the first suggestion row. Dragging it vertically adjusts all three suggestion-row heights from 24dp to 48dp; the selected height is saved in preferences.
+- Updated suggestion-prefix parsing to split on whitespace only, preserving punctuation characters so paired-symbol suggestions such as () and «» can participate in prefix matching.
+- Kept matching suggestions highlighted with a blue border/fill and repeating blink animation; when no matching chip is visible, the suggestion strip scrolls a matching chip into view without displacing a matching chip that is already visible.
+- Increased the «» suggestion text size from 17sp to 34sp; the () suggestion remains 17sp.
+- Applied bold typeface to all suggestion-chip labels.
+
+PARTIAL / NEEDS DEVICE TESTING
+- Confirm that the ↕ handle is easy to see and drag on the target phone, and that the saved height is restored after reopening the keyboard.
+- Confirm that typed prefixes trigger the expected symbol/word suggestion highlight and blinking, including punctuation pairs.
+- Confirm that the 34sp «» label fits acceptably at the selected suggestion-row height and screen width.
+- Run GitHub Actions / Gradle :app:assembleDebug and install the APK for device verification. This environment has no Gradle executable, Gradle wrapper, or Android SDK, so a local Android build could not be run.
+
+FILES CHANGED IN THIS UPDATE
+- app/src/main/java/com/fastkeyswork/FastKeysImeService.kt
+- FastKeysWork_REQUIREMENTS.txt
+
+
+NEW CHANGE TRACKER — 2026-12-24
+Implemented in source (build/device test pending):
+- Reduce typing latency by debouncing suggestion-highlight work, avoiding regex allocation per cursor update, and avoiding a full keyboard rebuild after every suggestion selection.
+- Replace drag-resize gesture with a tap-opened 0–100 slider for the three suggestion rows; persist the selected row height.
+- Close emoji, symbols, and diacritics pages after an item is selected.
+- Make [قطعی], «», and () highlight/blink for both partial-prefix and exact/full-text matches.
+- Swap the row-three order of “من فکر می کنم” and “توضیح بده”.
+- Replace the row-three suggestion “فایل” with “تغییر”, including migration of saved/external suggestion lists.
+
+[درخواست‌های جدید - 2026-12-24]
+- دکمه + متن‌های پیشنهادی یک پنجره مدیریت باز می‌کند.
+- پنجره مدیریت دارای فیلد شماره ردیف (۱ تا ۳)، شماره ترتیب از چپ، متن موجود برای انتخاب دقیق، متن جدید و عملیات افزودن/ویرایش/جایگزینی/حذف است.
+- متن‌های تکراری هنگام افزودن یا جایگزینی پذیرفته نمی‌شوند.
+- موقعیت سفارشی هر متن در تنظیمات ذخیره می‌شود.
+- دکمه تنظیم اندازه نوارهای پیشنهاد عریض‌تر شده و پنجره تنظیم نیز عرض بیشتری دارد.

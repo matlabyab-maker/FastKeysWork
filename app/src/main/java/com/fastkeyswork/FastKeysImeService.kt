@@ -50,6 +50,7 @@ class FastKeysImeService : InputMethodService() {
     private val suggestionHighlightViews = mutableMapOf<String, TextView>()
     private val suggestionChipLocations = mutableMapOf<String, Pair<HorizontalScrollView, TextView>>()
     private var lastSuggestionPrefix = ""
+    private val suggestionHighlightUpdate = Runnable { updateMatchingSuggestionHighlights() }
 
     companion object {
         private const val PAGE_LETTERS = 0
@@ -71,20 +72,26 @@ class FastKeysImeService : InputMethodService() {
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         if (!addSuggestionMode && suggestionHighlightViews.isNotEmpty()) {
-            handler.post { updateMatchingSuggestionHighlights() }
+            handler.removeCallbacks(suggestionHighlightUpdate)
+            handler.postDelayed(suggestionHighlightUpdate, 35L)
         }
     }
 
     private fun updateMatchingSuggestionHighlights() {
         val before = currentInputConnection?.getTextBeforeCursor(100, 0)?.toString().orEmpty()
-        val prefix = before.split(Regex("[\\s\\p{Punct}؟،؛]+"))
-            .lastOrNull().orEmpty().trim().lowercase()
+        // Split only on whitespace: punctuation is meaningful for symbol chips
+        // such as (), «» and must remain available for prefix matching.
+        val trimmedBefore = before.trimEnd()
+        val separator = trimmedBefore.indexOfLast { it.isWhitespace() }
+        val prefix = trimmedBefore.substring(separator + 1).lowercase()
         if (prefix == lastSuggestionPrefix) return
         lastSuggestionPrefix = prefix
         val matchingItems = mutableListOf<String>()
         suggestionHighlightViews.forEach { (phrase, chip) ->
             chip.clearAnimation()
-            val match = prefix.isNotEmpty() && phrase.lowercase().startsWith(prefix) && phrase.length > prefix.length
+            val normalizedPhrase = phrase.lowercase()
+            val match = prefix.isNotEmpty() &&
+                (normalizedPhrase.startsWith(prefix) || prefix.startsWith(normalizedPhrase))
             if (match) matchingItems.add(phrase)
             val fill = if (match) Color.argb(95, 70, 160, 255) else prefs().getInt("appearance_suggestions_bg", Color.WHITE)
             val stroke = if (match) Color.rgb(75, 155, 245) else Color.rgb(205, 211, 222)
@@ -252,15 +259,78 @@ class FastKeysImeService : InputMethodService() {
             gravity = Gravity.CENTER_VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
+        val initialSuggestionRowHeight = prefs().getInt("suggestionRowsHeightDp", 24).coerceIn(24, 48)
         val resizeHandle = TextView(this).apply {
-            text = "⋯"
+            text = "↕"
             gravity = Gravity.CENTER
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10f)
-            setTextColor(Color.rgb(45, 76, 125))
-            contentDescription = "ارتفاع ثابت ردیف‌های پیشنهاد: ۲۴dp"
-            isClickable = false
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 17f)
+            setTextColor(Color.rgb(35, 65, 115))
+            contentDescription = "تنظیم اندازه نوارهای پیشنهاد؛ دکمه عریض"
+            isClickable = true
+            isFocusable = true
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(224, 232, 245))
+                cornerRadius = dp(4f).toFloat()
+                setStroke(dp(1f), Color.rgb(120, 145, 185))
+            }
+            setOnClickListener {
+                val panel = LinearLayout(this@FastKeysImeService).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12f), dp(8f), dp(12f), dp(8f))
+                    background = GradientDrawable().apply {
+                        setColor(Color.WHITE)
+                        cornerRadius = dp(10f).toFloat()
+                        setStroke(dp(1f), Color.rgb(120, 145, 185))
+                    }
+                }
+                val valueLabel = TextView(this@FastKeysImeService).apply {
+                    gravity = Gravity.CENTER
+                    setTextColor(navy)
+                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f)
+                }
+                val slider = SeekBar(this@FastKeysImeService).apply {
+                    max = 100
+                    progress = ((initialSuggestionRowHeight - 24) * 100 / 24).coerceIn(0, 100)
+                }
+                fun applyHeight(progress: Int) {
+                    val normalized = progress.coerceIn(0, 100)
+                    val heightDp = 24 + normalized * 24 / 100
+                    valueLabel.text = "اندازه نوارها: ${normalized}٪  •  ${heightDp}dp"
+                    suggestionScrolls.forEach { scroll ->
+                        scroll.layoutParams = scroll.layoutParams.apply { height = dp(heightDp.toFloat()) }
+                    }
+                    firstSuggestionLine.layoutParams = firstSuggestionLine.layoutParams.apply {
+                        height = dp(heightDp.toFloat())
+                    }
+                    suggestionBox.requestLayout()
+                    prefs().edit().putInt("suggestionRowsHeightDp", heightDp).apply()
+                }
+                lateinit var resizePopup: PopupWindow
+                slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                        applyHeight(progress)
+                    }
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+                })
+                val close = Button(this@FastKeysImeService).apply {
+                    text = "بستن"
+                    isAllCaps = false
+                    setOnClickListener { resizePopup.dismiss() }
+                }
+                panel.addView(valueLabel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(28f)))
+                panel.addView(slider, LinearLayout.LayoutParams(dp(310f), dp(46f)))
+                panel.addView(close, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38f)))
+                resizePopup = PopupWindow(panel, dp(340f), ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
+                    setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+                    elevation = dp(8f).toFloat()
+                    isOutsideTouchable = true
+                    showAtLocation(root, Gravity.CENTER, 0, 0)
+                }
+                applyHeight(slider.progress)
+            }
         }
-        firstSuggestionLine.addView(resizeHandle, LinearLayout.LayoutParams(dp(18f), ViewGroup.LayoutParams.MATCH_PARENT))
+        firstSuggestionLine.addView(resizeHandle, LinearLayout.LayoutParams(dp(40f), dp(initialSuggestionRowHeight.toFloat())))
         suggestionRows.forEachIndexed { index, contentRow ->
             val scroll = HorizontalScrollView(this).apply {
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -271,7 +341,7 @@ class FastKeysImeService : InputMethodService() {
             suggestionScrolls.add(scroll)
             val rowParams = LinearLayout.LayoutParams(
                 if (index == 0) 0 else ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(24f)
+                dp(initialSuggestionRowHeight.toFloat())
             )
             if (index == 0) {
                 rowParams.weight = 1f
@@ -281,7 +351,7 @@ class FastKeysImeService : InputMethodService() {
             }
         }
         suggestionBox.addView(firstSuggestionLine, 0, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(24f)))
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(initialSuggestionRowHeight.toFloat())))
         val suggestionFontSize = prefs().getInt("suggestionTextSize", 12).toFloat().coerceIn(8f, 14f)
         // Keep prioritized phrases in row one, existing phrases in row two,
         // and the user's unique Persian vocabulary in a dedicated third row.
@@ -294,7 +364,25 @@ class FastKeysImeService : InputMethodService() {
                 .filterNot { it in lowerOrder || it in vocabularyOrder || it in leftPriority || it in recentSuggestions }
                 .sortedByDescending { it.length }
         val lowerSuggestions = lowerOrder
-        listOf(upperSuggestions, lowerSuggestions, vocabularyOrder).forEachIndexed { rowIndex, items ->
+        val suggestionRowsOrdered = mutableListOf(
+            upperSuggestions.toMutableList(),
+            lowerSuggestions.toMutableList(),
+            vocabularyOrder.toMutableList()
+        )
+        val customPositions = try {
+            org.json.JSONObject(prefs().getString("suggestionCustomPositions", "{}") ?: "{}")
+        } catch (_: Exception) { org.json.JSONObject() }
+        val customEntries = customPositions.keys().asSequence().mapNotNull { key ->
+            val pos = customPositions.optJSONArray(key) ?: return@mapNotNull null
+            if (pos.length() < 2 || key !in suggestionItems) return@mapNotNull null
+            Triple(key, pos.optInt(0, 0).coerceIn(0, 2), pos.optInt(1, 0).coerceAtLeast(0))
+        }.sortedWith(compareBy<Triple<String, Int, Int>> { it.second }.thenBy { it.third }).toList()
+        customEntries.forEach { (item, _, _) -> suggestionRowsOrdered.forEach { it.remove(item) } }
+        customEntries.forEach { (item, row, order) ->
+            val target = suggestionRowsOrdered[row]
+            target.add(order.coerceIn(0, target.size), item)
+        }
+        listOf(suggestionRowsOrdered[0], suggestionRowsOrdered[1], suggestionRowsOrdered[2]).forEachIndexed { rowIndex, items ->
             items.forEachIndexed { suggestionIndex, item ->
             val chip = TextView(this).apply {
                 text = if (item in recentSuggestions) "↻ $item" else item
@@ -313,7 +401,8 @@ class FastKeysImeService : InputMethodService() {
                 // Short labels use more of the available chip space; long phrases
                 // remain slightly smaller so they stay legible in the 24dp rows.
                 val chipTextSize = when (item) {
-                    "«»", "()" -> 17f
+                    "«»" -> 34f
+                    "()" -> 17f
                     "تذکر :" -> 15f
                     else -> when {
                         item.length <= 8 -> 11.5f
@@ -381,9 +470,99 @@ class FastKeysImeService : InputMethodService() {
                 }, null
             )
             setOnClickListener {
-                addSuggestionMode = true
-                suggestionDraft.clear()
-                refreshKeyboard()
+                val itemsNow = readSuggestionItems()
+                val panel = LinearLayout(this@FastKeysImeService).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(16f), dp(10f), dp(16f), dp(6f))
+                }
+                fun field(hintText: String): android.widget.EditText {
+                    return android.widget.EditText(this@FastKeysImeService).apply {
+                        hint = hintText
+                        textSize = 14f
+                        singleLine = true
+                        setPadding(dp(8f), dp(5f), dp(8f), dp(5f))
+                    }.also {
+                        panel.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f)).apply {
+                            bottomMargin = dp(5f)
+                        })
+                    }
+                }
+                val rowField = field("شماره ردیف (۱ تا ۳)")
+                val orderField = field("شماره ترتیب از چپ (۱، ۲، ۳، ...)")
+                val oldTextField = field("متن موجود / متن یکتا برای ویرایش یا حذف")
+                val newTextField = field("متن جدید یا متن پیشنهادی")
+                val operation = android.widget.Spinner(this@FastKeysImeService).apply {
+                    adapter = android.widget.ArrayAdapter(
+                        this@FastKeysImeService,
+                        android.R.layout.simple_spinner_dropdown_item,
+                        listOf("افزودن متن", "ویرایش متن موجود", "جایگزینی متن", "حذف متن انتخابی")
+                    )
+                }
+                panel.addView(operation, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46f)))
+                val hint = TextView(this@FastKeysImeService).apply {
+                    text = "برای ویرایش یا حذف، متن موجود را دقیق و یکتا وارد کنید. شماره ردیف و ترتیب، محل نمایش متن را مشخص می‌کند."
+                    textSize = 12f
+                    setTextColor(Color.DKGRAY)
+                    gravity = Gravity.RIGHT
+                }
+                panel.addView(hint, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58f)))
+                android.app.AlertDialog.Builder(this@FastKeysImeService)
+                    .setTitle("مدیریت متن‌های پیشنهادی")
+                    .setView(panel)
+                    .setNegativeButton("انصراف", null)
+                    .setPositiveButton("اعمال") { _, _ ->
+                        val rowNo = rowField.text.toString().trim().toIntOrNull()
+                        val orderNo = orderField.text.toString().trim().toIntOrNull()
+                        val oldValue = oldTextField.text.toString().trim()
+                        val newValue = newTextField.text.toString().trim()
+                        val values = itemsNow.toMutableList()
+                        val positions = try {
+                            org.json.JSONObject(prefs().getString("suggestionCustomPositions", "{}") ?: "{}")
+                        } catch (_: Exception) { org.json.JSONObject() }
+                        when (operation.selectedItemPosition) {
+                            0 -> {
+                                if (newValue.isBlank()) {
+                                    Toast.makeText(this@FastKeysImeService, "متن جدید را وارد کنید", Toast.LENGTH_SHORT).show()
+                                    return@setPositiveButton
+                                }
+                                if (newValue in values) {
+                                    Toast.makeText(this@FastKeysImeService, "این متن از قبل وجود دارد؛ مورد تکراری ساخته نشد", Toast.LENGTH_SHORT).show()
+                                    return@setPositiveButton
+                                }
+                                values.add(newValue)
+                                if (rowNo != null && orderNo != null) positions.put(newValue, org.json.JSONArray().put(rowNo.coerceIn(1,3)-1).put(orderNo.coerceAtLeast(1)-1))
+                            }
+                            1, 2 -> {
+                                val index = values.indexOf(oldValue)
+                                if (oldValue.isBlank() || index < 0 || newValue.isBlank()) {
+                                    Toast.makeText(this@FastKeysImeService, "متن موجود و متن جدید را دقیق وارد کنید", Toast.LENGTH_SHORT).show()
+                                    return@setPositiveButton
+                                }
+                                if (newValue != oldValue && newValue in values) {
+                                    Toast.makeText(this@FastKeysImeService, "متن جایگزین تکراری است", Toast.LENGTH_SHORT).show()
+                                    return@setPositiveButton
+                                }
+                                values[index] = newValue
+                                val oldPosition = positions.optJSONArray(oldValue)
+                                positions.remove(oldValue)
+                                if (rowNo != null && orderNo != null) positions.put(newValue, org.json.JSONArray().put(rowNo.coerceIn(1,3)-1).put(orderNo.coerceAtLeast(1)-1))
+                                else if (oldPosition != null) positions.put(newValue, oldPosition)
+                            }
+                            3 -> {
+                                if (oldValue.isBlank() || !values.remove(oldValue)) {
+                                    Toast.makeText(this@FastKeysImeService, "متن یکتای موردنظر پیدا نشد", Toast.LENGTH_SHORT).show()
+                                    return@setPositiveButton
+                                }
+                                positions.remove(oldValue)
+                            }
+                        }
+                        saveSuggestionItems(values.distinct())
+                        prefs().edit().putString("suggestionCustomPositions", positions.toString()).apply()
+                        addSuggestionMode = false
+                        Toast.makeText(this@FastKeysImeService, "فهرست متن‌های پیشنهادی به‌روزرسانی شد", Toast.LENGTH_SHORT).show()
+                        refreshKeyboard()
+                    }
+                    .show()
             }
         }
         // Keep the add control at the visible start of the second row, not after
@@ -715,7 +894,11 @@ class FastKeysImeService : InputMethodService() {
             PAGE_SYMBOLS -> {
                 listOf("~ ` | • √ π ÷ × ¶ Δ", "£ ¢ € ¥ ^ ° = { } \\", "© ® ™ ✓ [ ] < > ! ?", "🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ 🟤", "🟥 🟧 🟨 🟩 🟦 🟪 ⬛ ⬜ 🟫").forEach { line ->
                     val r = row()
-                    line.split(" ").forEach { ch -> key(r, ch, size = 19f) { commit(ch) } }
+                    line.split(" ").forEach { ch -> key(r, ch, size = 19f) {
+                        commit(ch)
+                        page = PAGE_LETTERS
+                        refreshKeyboard()
+                    } }
                     root.addView(r)
                 }
             }
@@ -834,7 +1017,11 @@ class FastKeysImeService : InputMethodService() {
                 val marks = "َ ِ ُ ّ ْ ً ٍ ٌ أ إ آ ؤ ئ ة"
                 marks.split(" ").chunked(7).forEach { chunk ->
                     val r = row(); chunk.forEach { mark ->
-                        val markKey = key(r, mark, size = 64f) { commit(mark) }
+                        val markKey = key(r, mark, size = 64f) {
+                            commit(mark)
+                            page = PAGE_LETTERS
+                            refreshKeyboard()
+                        }
                         markKey.layoutParams = (markKey.layoutParams as LinearLayout.LayoutParams).apply { height = dp(76f) }
                     }
                     root.addView(r)
@@ -1030,7 +1217,12 @@ class FastKeysImeService : InputMethodService() {
     }
 
     private fun commitEmoji(emoji: String) {
-        if (addSuggestionMode) { suggestionDraft.append(emoji); refreshKeyboard(); return }
+        if (addSuggestionMode) {
+            suggestionDraft.append(emoji)
+            if (page == PAGE_EMOJI) page = PAGE_LETTERS
+            refreshKeyboard()
+            return
+        }
         // Emoji are Unicode grapheme sequences (often multiple code points).
         // Send the complete string through the same InputConnection used by
         // ordinary keys; if the target editor declines commitText, fall back
@@ -1060,6 +1252,10 @@ class FastKeysImeService : InputMethodService() {
             }
         } finally {
             ic.endBatchEdit()
+        }
+        if (page == PAGE_EMOJI) {
+            page = PAGE_LETTERS
+            refreshKeyboard()
         }
     }
 
@@ -1377,6 +1573,7 @@ class FastKeysImeService : InputMethodService() {
             )
             val savedItems = (0 until array.length())
                 .mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
+                .map { if (it == "فایل") "تغییر" else it }
                 .distinctBy { it.replace(Regex("\\s+"), " ").trim() }
                 .filterNot { it in removedItems }
                 .filter { value -> value in leftPrioritySuggestionItems() || value in bottomRowSuggestionItems() || value in vocabularyRowSuggestionItems() || value.any { it.isWhitespace() } }
@@ -1389,6 +1586,7 @@ class FastKeysImeService : InputMethodService() {
             if (fileItems != null) {
                 val cleaned = (fileItems + listOf("ابزارت درست شد ؟", "من فکر می کنم", "«»", "()"))
                     .map { it.trim() }.filter { it.isNotEmpty() }
+                    .map { if (it == "فایل") "تغییر" else it }
                     .distinctBy { it.replace(Regex("\\s+"), " ").trim() }
                 if (cleaned.isNotEmpty()) return orderSuggestionItems(cleaned)
             } else {
@@ -1404,7 +1602,7 @@ class FastKeysImeService : InputMethodService() {
         "[قطعی]",
         "پیشنهاد",
         "«»", // پنجمین پیشنهاد از چپ در ردیف سوم
-        "فایل",
+        "تغییر",
         "پوشه",
         "آیا",
         "کدخواهی",
@@ -1412,8 +1610,8 @@ class FastKeysImeService : InputMethodService() {
         "کاهش بده",
         "حذفش کن",
         "()", // بلافاصله پس از «حذفش کن»
-        "توضیح بده",
         "من فکر می کنم",
+        "توضیح بده",
         "کوچکترین",
         "اینجوری"
     )
@@ -1758,8 +1956,8 @@ class FastKeysImeService : InputMethodService() {
             connection.endBatchEdit()
         }
         rememberRecentSuggestion(recentContext, suggestion)
-        // Rebuild after the text insertion so Recent chips follow the new cursor context.
-        handler.postDelayed({ if (currentInputConnection != null) refreshKeyboard() }, 80L)
+        // Avoid rebuilding the whole keyboard after each suggestion: this keeps
+        // text entry responsive. Selection callbacks update the active highlight.
     }
 
     private fun commit(s: String) {

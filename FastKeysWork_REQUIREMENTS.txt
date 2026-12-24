@@ -829,3 +829,21 @@ BUILD / TEST STATUS
 - ZIP integrity and required source markers were checked successfully.
 - Android Gradle build was not run: this archive has no Gradle Wrapper and the environment has no installed Gradle command or Android SDK build setup.
 - Cursor placement and spacing still require on-device confirmation in multiple editor apps, because individual InputConnection implementations may differ.
+
+
+USER REQUEST CLARIFICATION (2026-12-24)
+
+CORRECTED DISPLAY REQUIREMENT
+- The faint/ghost predictive text must appear inside the active text-entry field/editor as a proposed continuation or similar phrase, where the user can select it to insert the suggestion.
+- The three suggestion rows that belong to the keyboard must retain their normal configured text color and appearance; do not fade or recolor those rows for this feature.
+- Alternating subtle brightness/color may be used only for the faint suggestions displayed inside the text-entry field, if the target editor supports it.
+
+STATUS
+- Reverted the unintended low-opacity text styling on the three keyboard suggestion rows; they now use the configured normal suggestion text color.
+- The in-editor ghost suggestion behavior is documented but NOT IMPLEMENTED in this source update. An IME cannot reliably draw translucent text inside arbitrary third-party editor fields using InputConnection alone; this requires a supported editor/inline-suggestion mechanism or a carefully validated compatible overlay. Do not report this feature as implemented until it is actually working in target apps and tested.
+
+
+RECENT USER-REQUESTED CHANGES
+
+- Suggestion insertion now adds one trailing space after every selected suggestion, unless the suggestion ends with a colon (`:`). If whitespace already exists immediately after the cursor, a duplicate space is not added. Paired «» and () suggestions retain the cursor between their delimiters while placing the trailing space after the closing delimiter.
+- The dedicated `:` key now displays a small `,` mark in its upper-left corner. A normal tap inserts `:`; a long press inserts the ASCII comma `,`.

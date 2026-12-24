@@ -202,7 +202,8 @@ class FastKeysImeService : InputMethodService() {
         lastSuggestionPrefix = "\u0000"
         val suggestionItems = readSuggestionItems()
         val suggestionBg = prefs().getInt("appearance_suggestions_bg", Color.WHITE)
-        val suggestionText = prefs().getInt("appearance_suggestions_text", navy)
+        // Requested fixed deep-navy text for every suggestion chip.
+        val suggestionText = Color.rgb(8, 24, 76)
         val savedSuggestionPercent = if (prefs().contains("suggestion_bar_size_percent")) {
             prefs().getInt("suggestion_bar_size_percent", 25).coerceIn(0, 100)
         } else {
@@ -351,26 +352,27 @@ class FastKeysImeService : InputMethodService() {
             .filterNot { it in lowerOrder || it in vocabularyOrder || it in leftPriority }
             .sortedByDescending { it.length }
         val lowerSuggestions = lowerOrder
-        fun suggestionTint(foreground: Int, background: Int, mix: Float): Int {
-            val t = mix.coerceIn(0f, 1f)
-            return Color.rgb(
-                (Color.red(foreground) * (1f - t) + Color.red(background) * t).toInt(),
-                (Color.green(foreground) * (1f - t) + Color.green(background) * t).toInt(),
-                (Color.blue(foreground) * (1f - t) + Color.blue(background) * t).toInt()
-            )
-        }
         listOf(upperSuggestions, lowerSuggestions, vocabularyOrder).forEachIndexed { rowIndex, items ->
             items.forEachIndexed { suggestionIndex, item ->
             val chip = TextView(this).apply {
                 text = item
-                gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                // Center short/single-piece labels; keep longer phrases start-aligned.
+                gravity = if (!item.contains(' ') || item.length <= 10) {
+                    Gravity.CENTER
+                } else {
+                    Gravity.CENTER_VERTICAL or Gravity.START
+                }
                 maxLines = 1
                 includeFontPadding = false
-                // Suggested phrases appear softly, with alternating subtle shades for separation.
-                setTextColor(suggestionTint(suggestionText, suggestionBg,
-                    if (suggestionIndex % 2 == 0) 0.34f else 0.48f))
+                // Keep all three keyboard suggestion rows at their normal configured text color.
+                // The requested faint predictive text belongs inside the target editor field,
+                // not on these keyboard suggestion chips.
+                setTextColor(suggestionText)
                 this.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, (prefs().getInt("appearance_suggestions_textSize", suggestionFontSize.toInt()).toFloat().coerceIn(8f, 40f) * suggestionHeight / 27f).coerceIn(8f, 40f))
                 setPadding(0, 0, 0, 0)
+                if (!item.contains(' ') || item.length <= 10) {
+                    minWidth = dp(48f)
+                }
                 background = GradientDrawable().apply {
                     setColor(suggestionBg)
                     cornerRadius = dp(5f).toFloat()
@@ -890,7 +892,7 @@ class FastKeysImeService : InputMethodService() {
             showHideMenu(hideAnchor)
         }
         if (page != PAGE_LETTERS) key(bottom, "⌫", .82f, red, 21f, longAction = { repeatDelete() }) { deleteOne() }
-        key(bottom, ":", .54f, cream, 19f) { commit(":") }
+        key(bottom, ":", .54f, cream, 19f, longAction = { commit(",") }, cornerMark = ",", cornerMarkColor = Color.rgb(35, 45, 95)) { commit(":") }
         // The dedicated colon key sits immediately before the period key.
         key(bottom, ".", .66f, cream, 20f, variants = variantsFor(".", english)) { commit(".") }
         key(bottom, "Space", 2.0f, cream, 14f) { commit(" ") }
@@ -1352,6 +1354,26 @@ class FastKeysImeService : InputMethodService() {
             preferences.edit().putBoolean("suggestionExplainAndAskCodeRow2V1Merged", true).apply()
         }
 
+        // Add the two requested phrases to fixed positions 9 and 10 of the third suggestion row.
+        if (!preferences.getBoolean("suggestionIncreaseDecreaseRow3V1Merged", false)) {
+            val current = try {
+                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
+                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
+            } catch (_: Exception) { emptyList() }
+            saveSuggestionItems((current + listOf("افزایش بده", "کاهش بده")).distinct())
+            preferences.edit().putBoolean("suggestionIncreaseDecreaseRow3V1Merged", true).apply()
+        }
+
+        // Add the requested delete phrase to the third suggestion row on existing installations.
+        if (!preferences.getBoolean("suggestionDeletePhraseRow3V1Merged", false)) {
+            val current = try {
+                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
+                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
+            } catch (_: Exception) { emptyList() }
+            saveSuggestionItems((current + "حذفش کن").distinct())
+            preferences.edit().putBoolean("suggestionDeletePhraseRow3V1Merged", true).apply()
+        }
+
         // Apply the requested suggestion wording and row placement to existing installations.
         if (!preferences.getBoolean("suggestionRowsV3Merged", false)) {
             val current = try {
@@ -1412,6 +1434,9 @@ class FastKeysImeService : InputMethodService() {
         "پوشه",
         "آیا",
         "«»",
+        "افزایش بده",
+        "کاهش بده",
+        "حذفش کن",
         "()",
         "کدخواهی",
         "توضیح بده",
@@ -1681,20 +1706,23 @@ class FastKeysImeService : InputMethodService() {
                 }
             }
             // Paired delimiters must leave the insertion point between their mates.
-            // For ordinary suggestions, add exactly one trailing space unless the
-            // editor already has whitespace immediately after the cursor.
+            // Every selected suggestion gets one trailing space, except phrases
+            // ending in ':' which intentionally remain ready for a following value.
+            // Keep the cursor inside paired delimiters while placing the space after them.
+            val nextChar = connection.getTextAfterCursor(1, 0)?.toString().orEmpty()
+            val needsSpace = !suggestion.endsWith(":") &&
+                nextChar.firstOrNull()?.isWhitespace() != true
             when (suggestion) {
                 "«»" -> {
                     connection.commitText("«", 1)
-                    connection.commitText("»", 0)
+                    connection.commitText(if (needsSpace) "» " else "»", 0)
                 }
                 "()" -> {
                     connection.commitText("(", 1)
-                    connection.commitText(")", 0)
+                    connection.commitText(if (needsSpace) ") " else ")", 0)
                 }
                 else -> {
-                    val nextChar = connection.getTextAfterCursor(1, 0)?.toString().orEmpty()
-                    val trailingSpace = if (nextChar.firstOrNull()?.isWhitespace() == true) "" else " "
+                    val trailingSpace = if (needsSpace) " " else ""
                     connection.commitText(suggestion + trailingSpace, 1)
                 }
             }

@@ -210,6 +210,7 @@ class FastKeysImeService : InputMethodService() {
         suggestionHighlightViews.clear()
         lastSuggestionPrefix = "\u0000"
         val suggestionItems = readSuggestionItems()
+        val recentSuggestions = recentSuggestionsForCurrentContext()
         val suggestionBg = prefs().getInt("appearance_suggestions_bg", Color.WHITE)
         // Requested fixed deep-navy text for every suggestion chip.
         val suggestionText = Color.rgb(8, 24, 76)
@@ -360,14 +361,17 @@ class FastKeysImeService : InputMethodService() {
         val lowerOrder = bottomRowSuggestionItems().filter { it in suggestionItems }
         val vocabularyOrder = vocabularyRowSuggestionItems().filter { it in suggestionItems }
         val leftPriority = leftPrioritySuggestionItems().filter { it in suggestionItems }
-        val upperSuggestions = leftPriority + suggestionItems
-            .filterNot { it in lowerOrder || it in vocabularyOrder || it in leftPriority }
-            .sortedByDescending { it.length }
+        val upperSuggestions = leftPriority + recentSuggestions
+            .filterNot { it in leftPriority || it in lowerOrder || it in vocabularyOrder } +
+            suggestionItems
+                .filterNot { it in lowerOrder || it in vocabularyOrder || it in leftPriority || it in recentSuggestions }
+                .sortedByDescending { it.length }
         val lowerSuggestions = lowerOrder
         listOf(upperSuggestions, lowerSuggestions, vocabularyOrder).forEachIndexed { rowIndex, items ->
             items.forEachIndexed { suggestionIndex, item ->
             val chip = TextView(this).apply {
-                text = item
+                text = if (item in recentSuggestions) "↻ $item" else item
+                contentDescription = if (item in recentSuggestions) "پیشنهاد اخیر: $item" else item
                 // Center short/single-piece labels; keep longer phrases start-aligned.
                 gravity = if (!item.contains(' ') || item.length <= 10) {
                     Gravity.CENTER
@@ -1711,9 +1715,64 @@ class FastKeysImeService : InputMethodService() {
 
     private fun refreshKeyboard() { setInputView(buildKeyboard()) }
 
+    /**
+     * Contextual Recent suggestions: remembers which phrase was selected after the
+     * preceding text, then offers that phrase again when the same preceding text returns.
+     * All history stays on-device in keyboard preferences.
+     */
+    private fun currentSuggestionContext(): String {
+        val before = currentInputConnection?.getTextBeforeCursor(256, 0)?.toString().orEmpty()
+        return normalizeSuggestionContext(before)
+    }
+
+    private fun normalizeSuggestionContext(raw: String): String {
+        val normalized = raw.replace(Regex("\\s+"), " ").trim()
+        if (normalized.isEmpty()) return ""
+        // Keep a bounded tail so the history remains compact and can match repeated phrases.
+        return normalized.takeLast(64)
+    }
+
+    private fun recentSuggestionsForCurrentContext(): List<String> {
+        val context = currentSuggestionContext()
+        if (context.isBlank()) return emptyList()
+        return try {
+            val array = org.json.JSONArray(prefs().getString("suggestionRecentLinks", "[]") ?: "[]")
+            val matches = mutableListOf<Pair<Long, String>>()
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                if (item.optString("context") == context) {
+                    matches.add(item.optLong("usedAt", 0L) to item.optString("suggestion"))
+                }
+            }
+            matches.sortedByDescending { it.first }.map { it.second }
+                .filter { it.isNotBlank() }.distinct().take(5)
+        } catch (_: Exception) { emptyList() }
+    }
+
+    private fun rememberRecentSuggestion(context: String, suggestion: String) {
+        if (context.isBlank() || suggestion.isBlank()) return
+        try {
+            val key = normalizeSuggestionContext(context)
+            val old = org.json.JSONArray(prefs().getString("suggestionRecentLinks", "[]") ?: "[]")
+            val entries = mutableListOf<org.json.JSONObject>()
+            for (index in 0 until old.length()) {
+                val item = old.optJSONObject(index) ?: continue
+                if (!(item.optString("context") == key && item.optString("suggestion") == suggestion)) {
+                    entries.add(item)
+                }
+            }
+            entries.add(org.json.JSONObject().put("context", key)
+                .put("suggestion", suggestion).put("usedAt", System.currentTimeMillis()))
+            val updated = org.json.JSONArray()
+            entries.sortedByDescending { it.optLong("usedAt", 0L) }.take(100).forEach { updated.put(it) }
+            prefs().edit().putString("suggestionRecentLinks", updated.toString()).apply()
+        } catch (_: Exception) { /* Recent history must never interrupt typing. */ }
+    }
+
     /** Replace the unfinished word immediately before the cursor with a saved suggestion. */
     private fun commitSuggestion(suggestion: String) {
         val connection = currentInputConnection ?: return
+        val recentContext = currentSuggestionContext()
         connection.beginBatchEdit()
         try {
             val selected = connection.getSelectedText(0)
@@ -1761,6 +1820,9 @@ class FastKeysImeService : InputMethodService() {
         } finally {
             connection.endBatchEdit()
         }
+        rememberRecentSuggestion(recentContext, suggestion)
+        // Rebuild after the text insertion so Recent chips follow the new cursor context.
+        handler.postDelayed({ if (currentInputConnection != null) refreshKeyboard() }, 80L)
     }
 
     private fun commit(s: String) {

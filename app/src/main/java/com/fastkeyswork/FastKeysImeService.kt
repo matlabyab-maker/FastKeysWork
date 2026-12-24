@@ -1247,6 +1247,19 @@ class FastKeysImeService : InputMethodService() {
             preferences.edit().putBoolean("suggestionDuplicatePhraseRemoved_v1", true).apply()
         }
 
+        // Add the paired Persian quotation marks beside "آیا" for existing installs.
+        if (!preferences.getBoolean("suggestionQuoteMarksV1Merged", false)) {
+            val current = try {
+                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
+                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
+            } catch (_: Exception) { emptyList() }
+            val updated = current.filterNot { it == "«»" }.toMutableList()
+            val questionIndex = updated.indexOf("آیا")
+            if (questionIndex >= 0) updated.add(questionIndex + 1, "«»") else updated.add("«»")
+            saveSuggestionItems(updated)
+            preferences.edit().putBoolean("suggestionQuoteMarksV1Merged", true).apply()
+        }
+
         // Add the requested lower-row phrases once, while allowing later manual removal.
         if (!preferences.getBoolean("suggestionBottomRowV1Merged", false)) {
             val current = try {
@@ -1336,6 +1349,7 @@ class FastKeysImeService : InputMethodService() {
             "فایل",
             "پوشه",
             "آیا",
+            "«»",
             "ببین",
             "اینکه",
             "من فکر می کنم",

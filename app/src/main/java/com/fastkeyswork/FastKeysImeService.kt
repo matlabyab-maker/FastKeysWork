@@ -471,28 +471,8 @@ class FastKeysImeService : InputMethodService() {
             val arrowKey = key(tools, arrow, if (arrow == "↑" || arrow == "↓") .82f else 1.0f, size = 29f,
                 longAction = { repeatArrow(arrow) }, action = { moveCursor(arrow) })
         }
-        // A paired vertical column keeps two related actions in one compact tool slot.
-        // Each half is sized to fit exactly inside the main tools-row height.
-        fun stackedTool(first: String, second: String, weight: Float, firstAction: () -> Unit, secondAction: () -> Unit) {
-            val column = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-            }
-            tools.addView(column, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
-                setMargins(dp(1f), dp(1f), dp(1f), dp(1f))
-            })
-            val top = key(column, first, 1f, size = 11f, action = firstAction)
-            top.setLayoutParams(LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
-                setMargins(dp(1f), dp(1f), dp(1f), dp(1f))
-            })
-            val bottom = key(column, second, 1f, size = 11f, action = secondAction)
-            bottom.setLayoutParams(LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
-                setMargins(dp(1f), dp(1f), dp(1f), dp(1f))
-            })
-        }
-
-        // Requested left-to-right order: All, Select, Paste, Copy, standalone Undo,
-        // then a centered vertical Redo/Emoji pair.
+        // Requested left-to-right order: All, Select, Paste, Copy, Undo,
+        // followed by four individual horizontal controls and Setup.
         key(tools, "All", .66f, size = 12f) { editAction(android.R.id.selectAll, android.view.KeyEvent.KEYCODE_A) }
         key(tools, if (selectionMode) "Select✓" else "Select", .55f, size = 11f) {
             selectionMode = !selectionMode
@@ -504,20 +484,25 @@ class FastKeysImeService : InputMethodService() {
         key(tools, "Undo", .76f, size = 12f) {
             sendShortcut(android.view.KeyEvent.KEYCODE_Z)
         }
-        // Redo and Emoji share one vertically stacked, center-aligned tool column.
-        stackedTool("Redo", "😀", .76f,
-            { sendShortcut(android.view.KeyEvent.KEYCODE_Y) },
-            {
-                page = if (page == PAGE_EMOJI) PAGE_LETTERS else PAGE_EMOJI
-                refreshKeyboard()
-            })
-        stackedTool("#+=", "اعراب", .78f,
-            { page = if (page == PAGE_SYMBOLS) PAGE_LETTERS else PAGE_SYMBOLS; refreshKeyboard() },
-            { page = if (page == PAGE_ARABIC) PAGE_LETTERS else PAGE_ARABIC; refreshKeyboard() })
+        // These four controls are placed side by side in one horizontal row.
+        key(tools, "Redo", .38f, size = 9f) { sendShortcut(android.view.KeyEvent.KEYCODE_Y) }
+        key(tools, "😀", .38f, size = 12f) {
+            page = if (page == PAGE_EMOJI) PAGE_LETTERS else PAGE_EMOJI
+            refreshKeyboard()
+        }
+        key(tools, "#+=", .38f, size = 9f) {
+            page = if (page == PAGE_SYMBOLS) PAGE_LETTERS else PAGE_SYMBOLS
+            refreshKeyboard()
+        }
+        key(tools, "اعراب", .38f, size = 8f) {
+            page = if (page == PAGE_ARABIC) PAGE_LETTERS else PAGE_ARABIC
+            refreshKeyboard()
+        }
         key(tools, "Setup", .82f, size = 12f) {
             startActivity(android.content.Intent(this, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         }
-        // Recalculate widths from the actual remaining weights; paired controls occupy one slot each.
+        // Recalculate widths from the actual remaining weights; all four small controls
+        // receive their own adjacent horizontal slots.
         val originalToolsWeight = (0 until tools.childCount).sumOf { (tools.getChildAt(it).layoutParams as LinearLayout.LayoutParams).weight.toDouble() }.toFloat()
         for (i in 0 until tools.childCount) {
             val child = tools.getChildAt(i)

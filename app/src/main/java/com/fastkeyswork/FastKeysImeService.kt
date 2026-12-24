@@ -664,7 +664,7 @@ class FastKeysImeService : InputMethodService() {
         // The number row sits directly above the alphabet and follows the active language.
         val numberRow = row()
         val digits = if (english) "1234567890" else "۱۲۳۴۵۶۷۸۹۰"
-        val digitMarks = listOf("!", "@", "#", "$", "%", "^", "&", "*", "(", ")")
+        val digitMarks = listOf("!", "@", "#", "-", "%", "_", "&", "*", "(", ")")
         digits.forEachIndexed { index, c ->
             val mark = digitMarks[index]
             key(
@@ -1091,7 +1091,7 @@ class FastKeysImeService : InputMethodService() {
     }
 
     private fun variantsFor(ch: String, isEnglish: Boolean): List<String> {
-        if (ch == ".") return listOf(":", ";", "…", "⋮", "۔", "｡", "。", "።", "׃")
+        if (ch == ".") return listOf(",", ":", ";", "…", "⋮", "۔", "｡", "。", "።", "׃")
         if (ch == "«") return listOf("»")
         if (!isEnglish) return when (ch) {
             "ی" -> listOf("ئ", "ى", "ي")
@@ -1260,6 +1260,16 @@ class FastKeysImeService : InputMethodService() {
             preferences.edit().putBoolean("suggestionQuoteMarksV1Merged", true).apply()
         }
 
+        // Add the paired parentheses beside «» on existing installations.
+        if (!preferences.getBoolean("suggestionParenthesesPairV1Merged", false)) {
+            val current = try {
+                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
+                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
+            } catch (_: Exception) { emptyList() }
+            saveSuggestionItems((current.filterNot { it == "()" } + listOf("()")).distinct())
+            preferences.edit().putBoolean("suggestionParenthesesPairV1Merged", true).apply()
+        }
+
         // Add the requested lower-row phrases once, while allowing later manual removal.
         if (!preferences.getBoolean("suggestionBottomRowV1Merged", false)) {
             val current = try {
@@ -1350,6 +1360,7 @@ class FastKeysImeService : InputMethodService() {
             "پوشه",
             "آیا",
             "«»",
+            "()",
             "ببین",
             "اینکه",
             "من فکر می کنم",

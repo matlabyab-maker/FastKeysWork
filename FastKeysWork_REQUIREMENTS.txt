@@ -847,3 +847,11 @@ RECENT USER-REQUESTED CHANGES
 
 - Suggestion insertion now adds one trailing space after every selected suggestion, unless the suggestion ends with a colon (`:`). If whitespace already exists immediately after the cursor, a duplicate space is not added. Paired «» and () suggestions retain the cursor between their delimiters while placing the trailing space after the closing delimiter.
 - The dedicated `:` key now displays a small `,` mark in its upper-left corner. A normal tap inserts `:`; a long press inserts the ASCII comma `,`.
+
+
+[اصلاحات قطعی نسخه نهایی - 2026-12-24]
+- [انجام شد] ««»» پنجمین پیشنهاد از سمت چپ در ردیف سوم (ردیف واژگان) است.
+- [انجام شد] ارتفاع هر سه ردیف پیشنهاد دقیقاً 24dp است؛ متن عادی 9sp و علائم جفتی 14sp تنظیم شده‌اند.
+- [انجام شد] «()» بلافاصله بعد از «حذفش کن» در همان ردیف سوم قرار دارد.
+- [انجام شد] ترتیب فوق در مرتب‌سازی فهرست داخلی و فایل متنی Documents اعمال می‌شود.
+- [تأییدنشده] ساخت APK با Gradle در این محیط اجرا نشده است.

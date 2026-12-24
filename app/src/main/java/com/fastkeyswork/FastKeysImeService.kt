@@ -206,7 +206,7 @@ class FastKeysImeService : InputMethodService() {
             root.addView(r)
         }
 
-        // Compact, persistent suggestion area: two half-key-height lines.
+        // Compact, persistent suggestion area: three fixed 24dp rows.
         suggestionHighlightViews.clear()
         lastSuggestionPrefix = "\u0000"
         val suggestionItems = readSuggestionItems()
@@ -214,21 +214,12 @@ class FastKeysImeService : InputMethodService() {
         val suggestionBg = prefs().getInt("appearance_suggestions_bg", Color.WHITE)
         // Requested fixed deep-navy text for every suggestion chip.
         val suggestionText = Color.rgb(8, 24, 76)
-        val savedSuggestionPercent = if (prefs().contains("suggestion_bar_size_percent")) {
-            prefs().getInt("suggestion_bar_size_percent", 25).coerceIn(0, 100)
-        } else {
-            // Convert the previous 60..220 preference to the new 0..100 slider once.
-            (((prefs().getInt("appearance_suggestions_height", 100).coerceIn(60, 220) - 60) * 100f) / 160f)
-                .toInt().coerceIn(0, 100)
-        }
-        var suggestionPercent = savedSuggestionPercent
-        // The paired punctuation chips use triple-size red text, so reserve enough row height.
-        var suggestionHeight = (16 + 44f * suggestionPercent / 100f).toInt().coerceAtLeast(48)
+        // The three suggestion rows have a fixed, exact height of 24dp.
         val suggestionBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(suggestionBg)
         }
-        // Tap the compact control to open the 0..100 size slider for all suggestion rows.
+        // All three suggestion rows use the same fixed 24dp height.
         val suggestionRows = listOf(row(), row(), row()).onEach {
             it.layoutDirection = View.LAYOUT_DIRECTION_LTR
             it.gravity = Gravity.START or Gravity.CENTER_VERTICAL
@@ -240,22 +231,14 @@ class FastKeysImeService : InputMethodService() {
             layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
         val resizeHandle = TextView(this).apply {
-            text = "↕"
+            text = "⋯"
             gravity = Gravity.CENTER
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f)
-            setTypeface(typeface, Typeface.BOLD)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10f)
             setTextColor(Color.rgb(45, 76, 125))
-            background = GradientDrawable().apply {
-                setColor(Color.rgb(224, 234, 247))
-                cornerRadius = dp(5f).toFloat()
-                setStroke(dp(1f), Color.rgb(174, 193, 220))
-            }
-            contentDescription = "برای تنظیم اندازه نوارهای پیشنهاد، لمس کنید"
-            isClickable = true
+            contentDescription = "ارتفاع ثابت ردیف‌های پیشنهاد: ۲۴dp"
+            isClickable = false
         }
-        firstSuggestionLine.addView(resizeHandle, LinearLayout.LayoutParams(dp(25f), ViewGroup.LayoutParams.MATCH_PARENT).apply {
-            setMargins(dp(1f), dp(1f), dp(2f), dp(1f))
-        })
+        firstSuggestionLine.addView(resizeHandle, LinearLayout.LayoutParams(dp(18f), ViewGroup.LayoutParams.MATCH_PARENT))
         suggestionRows.forEachIndexed { index, contentRow ->
             val scroll = HorizontalScrollView(this).apply {
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -266,7 +249,7 @@ class FastKeysImeService : InputMethodService() {
             suggestionScrolls.add(scroll)
             val rowParams = LinearLayout.LayoutParams(
                 if (index == 0) 0 else ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(suggestionHeight.toFloat())
+                dp(24f)
             )
             if (index == 0) {
                 rowParams.weight = 1f
@@ -276,85 +259,7 @@ class FastKeysImeService : InputMethodService() {
             }
         }
         suggestionBox.addView(firstSuggestionLine, 0, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(suggestionHeight.toFloat())))
-        val baseSuggestionFontSize = prefs().getInt("appearance_suggestions_textSize", prefs().getInt("suggestionTextSize", 12)).toFloat().coerceIn(8f, 40f)
-        fun applySuggestionHeight(newHeight: Int) {
-            suggestionHeight = newHeight.coerceIn(16, 60).coerceAtLeast(48)
-            suggestionScrolls.forEach { scrollView ->
-                (scrollView.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
-                    lp.height = dp(suggestionHeight.toFloat())
-                    scrollView.layoutParams = lp
-                }
-            }
-            (firstSuggestionLine.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
-                lp.height = dp(suggestionHeight.toFloat())
-                firstSuggestionLine.layoutParams = lp
-            }
-            val scaledText = (baseSuggestionFontSize * suggestionHeight / 27f).coerceIn(8f, 40f)
-            suggestionHighlightViews.forEach { (phrase, chip) ->
-                chip.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (phrase == "«»" || phrase == "()") (baseSuggestionFontSize * 3f).coerceAtMost(44f) else scaledText)
-            }
-            suggestionPercent = (((suggestionHeight - 16) * 100f) / 44f).toInt().coerceIn(0, 100)
-            prefs().edit().putInt("suggestion_bar_size_percent", suggestionPercent).apply()
-        }
-        resizeHandle.setOnClickListener {
-            // Show a real, always-visible 0..100 adjustment bar anchored to the handle.
-            val control = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(14f), dp(10f), dp(14f), dp(10f))
-                background = GradientDrawable().apply {
-                    setColor(Color.WHITE)
-                    cornerRadius = dp(12f).toFloat()
-                    setStroke(dp(1f), Color.rgb(145, 165, 195))
-                }
-                elevation = dp(8f).toFloat()
-            }
-            val valueLabel = TextView(this).apply {
-                gravity = Gravity.CENTER
-                setTextColor(navy)
-                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f)
-                includeFontPadding = false
-            }
-            val slider = SeekBar(this).apply {
-                max = 100
-                progress = suggestionPercent
-                contentDescription = "تنظیم اندازه نوارهای پیشنهاد از صفر تا صد"
-            }
-            val close = TextView(this).apply {
-                text = "بستن"
-                gravity = Gravity.CENTER
-                setTextColor(navy)
-                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f)
-                setPadding(dp(18f), dp(5f), dp(18f), dp(5f))
-                background = GradientDrawable().apply {
-                    setColor(Color.rgb(230, 237, 248))
-                    cornerRadius = dp(7f).toFloat()
-                }
-            }
-            fun showValue(progress: Int) {
-                valueLabel.text = "اندازه نوارها: $progress از ۱۰۰"
-            }
-            showValue(suggestionPercent)
-            slider.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    showValue(progress)
-                    applySuggestionHeight(16 + (44f * progress / 100f).toInt())
-                }
-                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-            })
-            control.addView(valueLabel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(30f)))
-            control.addView(slider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f)))
-            control.addView(close, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34f)))
-            val sizePopup = PopupWindow(control, dp(280f), ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
-                isOutsideTouchable = true
-                setBackgroundDrawable(GradientDrawable().apply { setColor(Color.TRANSPARENT) })
-                elevation = dp(8f).toFloat()
-            }
-            close.setOnClickListener { sizePopup.dismiss() }
-            sizePopup.showAsDropDown(resizeHandle, -dp(4f), dp(2f), Gravity.START)
-        }
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(24f)))
         val suggestionFontSize = prefs().getInt("suggestionTextSize", 12).toFloat().coerceIn(8f, 14f)
         // Keep prioritized phrases in row one, existing phrases in row two,
         // and the user's unique Persian vocabulary in a dedicated third row.
@@ -383,10 +288,10 @@ class FastKeysImeService : InputMethodService() {
                 // Keep all three keyboard suggestion rows at their normal configured text color.
                 // The requested faint predictive text belongs inside the target editor field,
                 // not on these keyboard suggestion chips.
-                val normalSuggestionSize = (prefs().getInt("appearance_suggestions_textSize", suggestionFontSize.toInt()).toFloat().coerceIn(8f, 40f) * suggestionHeight / 27f).coerceIn(8f, 40f)
+                // Compact 24dp chips: ordinary labels 9sp, paired punctuation 14sp.
                 this.setTextSize(
                     android.util.TypedValue.COMPLEX_UNIT_SP,
-                    if (item == "«»" || item == "()") (baseSuggestionFontSize * 3f).coerceAtMost(44f) else normalSuggestionSize
+                    if (item == "«»" || item == "()") 14f else 9f
                 )
                 if (item == "«»" || item == "()") setTextColor(Color.RED)
                 else setTextColor(suggestionText)
@@ -1466,6 +1371,7 @@ class FastKeysImeService : InputMethodService() {
         "تذکر :",
         "[قطعی]",
         "پیشنهاد",
+        "«»", // پنجمین پیشنهاد از چپ در ردیف سوم
         "فایل",
         "پوشه",
         "آیا",
@@ -1473,12 +1379,11 @@ class FastKeysImeService : InputMethodService() {
         "افزایش بده",
         "کاهش بده",
         "حذفش کن",
+        "()", // بلافاصله پس از «حذفش کن»
         "توضیح بده",
         "من فکر می کنم",
         "کوچکترین",
-        "اینجوری",
-        "«»",
-        "()"
+        "اینجوری"
     )
 
     private fun bottomRowSuggestionItems(): List<String> = listOf(

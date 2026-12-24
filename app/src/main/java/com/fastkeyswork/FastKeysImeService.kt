@@ -478,8 +478,8 @@ class FastKeysImeService : InputMethodService() {
                 fun field(hintText: String): android.widget.EditText {
                     return android.widget.EditText(this@FastKeysImeService).apply {
                         hint = hintText
-                        textSize = 14f
-                        singleLine = true
+                        setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
+                        setSingleLine(true)
                         setPadding(dp(8f), dp(5f), dp(8f), dp(5f))
                     }.also {
                         panel.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f)).apply {
@@ -501,7 +501,7 @@ class FastKeysImeService : InputMethodService() {
                 panel.addView(operation, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46f)))
                 val hint = TextView(this@FastKeysImeService).apply {
                     text = "برای ویرایش یا حذف، متن موجود را دقیق و یکتا وارد کنید. شماره ردیف و ترتیب، محل نمایش متن را مشخص می‌کند."
-                    textSize = 12f
+                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
                     setTextColor(Color.DKGRAY)
                     gravity = Gravity.RIGHT
                 }

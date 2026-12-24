@@ -48,6 +48,7 @@ class FastKeysImeService : InputMethodService() {
     private var addSuggestionMode = false
     private var suggestionDraft = StringBuilder()
     private val suggestionHighlightViews = mutableMapOf<String, TextView>()
+    private val suggestionChipLocations = mutableMapOf<String, Pair<HorizontalScrollView, TextView>>()
     private var lastSuggestionPrefix = ""
 
     companion object {
@@ -80,9 +81,11 @@ class FastKeysImeService : InputMethodService() {
             .lastOrNull().orEmpty().trim().lowercase()
         if (prefix == lastSuggestionPrefix) return
         lastSuggestionPrefix = prefix
+        val matchingItems = mutableListOf<String>()
         suggestionHighlightViews.forEach { (phrase, chip) ->
             chip.clearAnimation()
             val match = prefix.isNotEmpty() && phrase.lowercase().startsWith(prefix) && phrase.length > prefix.length
+            if (match) matchingItems.add(phrase)
             val fill = if (match) Color.argb(95, 70, 160, 255) else prefs().getInt("appearance_suggestions_bg", Color.WHITE)
             val stroke = if (match) Color.rgb(75, 155, 245) else Color.rgb(205, 211, 222)
             chip.background = GradientDrawable().apply {
@@ -96,6 +99,24 @@ class FastKeysImeService : InputMethodService() {
                     repeatMode = Animation.REVERSE
                     repeatCount = Animation.INFINITE
                 })
+            }
+        }
+        // Keep a matching chip in view whenever one is already visible. Only when
+        // every matching suggestion is hidden, scroll the first hidden match into view.
+        if (matchingItems.isNotEmpty()) {
+            val hasVisibleMatch = matchingItems.any { item ->
+                val location = suggestionChipLocations[item] ?: return@any false
+                val chipRect = android.graphics.Rect()
+                val viewportRect = android.graphics.Rect()
+                location.second.getGlobalVisibleRect(chipRect) &&
+                    location.first.getGlobalVisibleRect(viewportRect) &&
+                    android.graphics.Rect.intersects(chipRect, viewportRect)
+            }
+            if (!hasVisibleMatch) {
+                val target = matchingItems.firstNotNullOfOrNull { suggestionChipLocations[it] }
+                target?.let { (scroll, chip) ->
+                    scroll.post { scroll.smoothScrollTo((chip.left - dp(5f)).coerceAtLeast(0), 0) }
+                }
             }
         }
     }
@@ -208,6 +229,7 @@ class FastKeysImeService : InputMethodService() {
 
         // Compact, persistent suggestion area: three fixed 24dp rows.
         suggestionHighlightViews.clear()
+        suggestionChipLocations.clear()
         lastSuggestionPrefix = "\u0000"
         val suggestionItems = readSuggestionItems()
         val recentSuggestions = recentSuggestionsForCurrentContext()
@@ -288,11 +310,20 @@ class FastKeysImeService : InputMethodService() {
                 // Keep all three keyboard suggestion rows at their normal configured text color.
                 // The requested faint predictive text belongs inside the target editor field,
                 // not on these keyboard suggestion chips.
-                // Compact 24dp chips: ordinary labels 9sp, paired punctuation 14sp.
-                this.setTextSize(
-                    android.util.TypedValue.COMPLEX_UNIT_SP,
-                    if (item == "«»" || item == "()") 14f else 9f
-                )
+                // Short labels use more of the available chip space; long phrases
+                // remain slightly smaller so they stay legible in the 24dp rows.
+                val chipTextSize = when (item) {
+                    "«»", "()" -> 17f
+                    "تذکر :" -> 15f
+                    else -> when {
+                        item.length <= 8 -> 11.5f
+                        item.length <= 18 -> 10.5f
+                        else -> 9.5f
+                    }
+                }
+                this.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, chipTextSize)
+                // Strong bold weight for every suggested text label.
+                setTypeface(Typeface.DEFAULT, Typeface.BOLD)
                 if (item == "«»" || item == "()") setTextColor(Color.RED)
                 else setTextColor(suggestionText)
                 ellipsize = android.text.TextUtils.TruncateAt.END
@@ -319,6 +350,7 @@ class FastKeysImeService : InputMethodService() {
                     minWidth = kotlin.math.ceil(referencePaint.measureText("تنظیمات") + dp(10f)).toInt()
                 }
                 suggestionHighlightViews[item] = this
+                suggestionChipLocations[item] = suggestionScrolls[rowIndex] to this
                 setOnClickListener { commitSuggestion(item) }
                 setOnLongClickListener {
                     val updated = readSuggestionItems().toMutableList()

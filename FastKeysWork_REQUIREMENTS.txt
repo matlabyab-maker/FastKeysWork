@@ -855,3 +855,19 @@ RECENT USER-REQUESTED CHANGES
 - [انجام شد] «()» بلافاصله بعد از «حذفش کن» در همان ردیف سوم قرار دارد.
 - [انجام شد] ترتیب فوق در مرتب‌سازی فهرست داخلی و فایل متنی Documents اعمال می‌شود.
 - [تأییدنشده] ساخت APK با Gradle در این محیط اجرا نشده است.
+
+USER REQUEST UPDATE — Contextual suggestion scrolling and label sizing (2026-12-24)
+IMPLEMENTED IN SOURCE
+- While typing, matching saved suggestions are detected across all three horizontally scrollable suggestion rows. If at least one matching suggestion is already visible in its row viewport, the keyboard preserves the current scroll position and keeps that visible suggestion available. If every matching suggestion is off-screen, the first matching hidden suggestion is automatically scrolled into view.
+- Increased the `()` and `«»` suggestion labels to 17sp and `تذکر :` to 15sp.
+- Increased ordinary suggestion labels according to phrase length: 11.5sp for short labels, 10.5sp for medium labels, and 9.5sp for long phrases. This uses the horizontally scrollable chip space while keeping the fixed 24dp row height.
+
+NEEDS DEVICE TESTING
+- Type prefixes that match suggestions located beyond the visible horizontal area in each row; verify automatic scrolling reveals a hidden match.
+- Verify an already-visible matching suggestion does not get pushed out of view while it remains a valid match.
+- Check that enlarged labels fit the 24dp rows and remain readable at different Android font/display scales.
+- Gradle/Android SDK are not installed in this environment, so assembleDebug and device installation were not run.
+
+FILES CHANGED IN THIS UPDATE
+- `app/src/main/java/com/fastkeyswork/FastKeysImeService.kt`
+- `FastKeysWork_REQUIREMENTS.txt`

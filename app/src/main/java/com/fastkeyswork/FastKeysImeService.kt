@@ -19,6 +19,7 @@ import android.view.animation.Animation
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputConnection
+import android.text.InputType
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.HorizontalScrollView
@@ -278,18 +279,18 @@ class FastKeysImeService : InputMethodService() {
             gravity = Gravity.CENTER_VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
-        val legacySuggestionHeight = prefs().getInt("suggestionRowsHeightDp", 24).coerceIn(12, 36)
+        val legacySuggestionHeight = prefs().getInt("suggestionRowsHeightDp", 25).coerceIn(13, 38)
         val initialSuggestionScale = prefs().getInt(
             "suggestionChipScalePercent",
-            (legacySuggestionHeight * 100 / 24).coerceIn(50, 150)
+            (legacySuggestionHeight * 100 / 25).coerceIn(50, 150)
         ).coerceIn(50, 150)
-        val initialSuggestionRowHeight = (24f * initialSuggestionScale / 100f).toInt().coerceIn(12, 36)
+        val initialSuggestionRowHeight = (25f * initialSuggestionScale / 100f).toInt().coerceIn(13, 38)
         val resizeHandle = TextView(this).apply {
             text = "↕"
             gravity = Gravity.CENTER
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 17f)
             setTextColor(Color.rgb(35, 65, 115))
-            contentDescription = "تنظیم اندازه نوارهای پیشنهاد؛ دکمه عریض"
+            contentDescription = "تغییر اندازه متن و ارتفاع هر سه ردیف پیشنهاد"
             isClickable = true
             isFocusable = true
             background = GradientDrawable().apply {
@@ -319,8 +320,8 @@ class FastKeysImeService : InputMethodService() {
                 fun applySuggestionScale(progress: Int) {
                     val scalePercent = (progress.coerceIn(0, 100) + 50).coerceIn(50, 150)
                     val scaleFactor = scalePercent / 100f
-                    val heightDp = (24f * scaleFactor).toInt().coerceIn(12, 36)
-                    valueLabel.text = "اندازه متن و نوارها: ${scalePercent}٪  •  ${heightDp}dp"
+                    val heightDp = (25f * scaleFactor).toInt().coerceIn(13, 38)
+                    valueLabel.text = "اندازه متن و ارتفاع نوارها: ${scalePercent}٪  •  ${heightDp}dp"
                     suggestionScrolls.forEach { scroll ->
                         scroll.layoutParams = scroll.layoutParams.apply { height = dp(heightDp.toFloat()) }
                     }
@@ -406,7 +407,7 @@ class FastKeysImeService : InputMethodService() {
             suggestionItems
                 .filterNot { it in lowerOrder || it in vocabularyOrder || it in leftPriority || it in recentSuggestions || it in appendedSet }
                 .sortedByDescending { it.length } + appendedRows[0]
-        val lowerSuggestions = lowerOrder + appendedRows[1]
+        val lowerSuggestions = lowerOrder + learnedTypingSuggestions() + appendedRows[1]
         val thirdRowSuggestions = vocabularyOrder + appendedRows[2]
         val suggestionRowsOrdered = mutableListOf(
             upperSuggestions.toMutableList(),
@@ -800,7 +801,7 @@ class FastKeysImeService : InputMethodService() {
             }
         }
         if (prefs().getBoolean("showCopyToolsRow", true)) {
-            root.addView(toolsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f * scale).coerceAtLeast(dp(8f))))
+            root.addView(toolsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f * scale).coerceAtLeast(dp(8f))).apply { topMargin = dp(4f) })
         }
 
         // Compact symbol row: calculator, paired marks and frequently used operators stay together at the left.
@@ -2060,6 +2061,117 @@ class FastKeysImeService : InputMethodService() {
         // text entry responsive. Selection callbacks update the active highlight.
     }
 
+
+    /**
+     * A small private, on-device typing dictionary.
+     * Words are learned only when the user finishes a word with whitespace or punctuation.
+     * Password fields are explicitly excluded. No network access or external service is used.
+     */
+    private fun isSensitiveInputField(): Boolean {
+        val type = currentInputEditorInfo?.inputType ?: return false
+        val inputClass = type and InputType.TYPE_MASK_CLASS
+        val variation = type and InputType.TYPE_MASK_VARIATION
+        if (inputClass == InputType.TYPE_CLASS_NUMBER &&
+            variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD) return true
+        if (inputClass == InputType.TYPE_CLASS_TEXT &&
+            variation in setOf(
+                InputType.TYPE_TEXT_VARIATION_PASSWORD,
+                InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+                InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+            )) return true
+        return false
+    }
+
+    private fun isSuggestionWordCodePoint(cp: Int): Boolean {
+        val category = Character.getType(cp)
+        return Character.isLetterOrDigit(cp) ||
+            category == Character.NON_SPACING_MARK.toInt() ||
+            category == Character.COMBINING_SPACING_MARK.toInt() ||
+            category == Character.ENCLOSING_MARK.toInt() ||
+            cp == '_'.code || cp == 0x200c
+    }
+
+    private fun learnWordBeforeCursor() {
+        if (isSensitiveInputField()) return
+        val before = currentInputConnection?.getTextBeforeCursor(96, 0)?.toString().orEmpty()
+        if (before.isEmpty()) return
+        var start = before.length
+        while (start > 0) {
+            val cp = Character.codePointBefore(before, start)
+            if (!isSuggestionWordCodePoint(cp)) break
+            start -= Character.charCount(cp)
+        }
+        val word = before.substring(start).trim()
+        if (word.length !in 2..32) return
+        if (!word.any { Character.isLetter(it) }) return
+        if (word.any { it.isWhitespace() }) return
+
+        try {
+            val key = suggestionDedupKey(word)
+            val old = org.json.JSONArray(prefs().getString("learnedTypingWordsV1Json", "[]") ?: "[]")
+            val entries = linkedMapOf<String, org.json.JSONObject>()
+            for (i in 0 until old.length()) {
+                val item = old.optJSONObject(i) ?: continue
+                val value = item.optString("word").trim()
+                if (value.isNotEmpty()) entries[suggestionDedupKey(value)] = item
+            }
+            val entry = entries[key] ?: org.json.JSONObject().put("word", word).put("count", 0)
+            entry.put("word", word)
+            entry.put("count", (entry.optInt("count", 0) + 1).coerceAtMost(10000))
+            entry.put("usedAt", System.currentTimeMillis())
+            entries[key] = entry
+
+            val updated = org.json.JSONArray()
+            entries.values
+                .sortedWith(compareByDescending<org.json.JSONObject> { it.optInt("count", 0) }
+                    .thenByDescending { it.optLong("usedAt", 0L) })
+                .take(500)
+                .forEach { updated.put(it) }
+            prefs().edit().putString("learnedTypingWordsV1Json", updated.toString()).apply()
+        } catch (_: Exception) {
+            // Learning must never interrupt normal text entry.
+        }
+    }
+
+    /** Returns a short, language-matched list of frequently/recently typed words. */
+    private fun learnedTypingSuggestions(): List<String> {
+        return try {
+            val raw = org.json.JSONArray(prefs().getString("learnedTypingWordsV1Json", "[]") ?: "[]")
+            val candidates = mutableListOf<Triple<Int, Long, String>>()
+            for (i in 0 until raw.length()) {
+                val item = raw.optJSONObject(i) ?: continue
+                val word = item.optString("word").trim()
+                if (word.length !in 2..32) continue
+                val isLatin = word.any { it in 'A'..'Z' || it in 'a'..'z' }
+                val isArabicScript = word.any { Character.UnicodeBlock.of(it) == Character.UnicodeBlock.ARABIC }
+                if (english && !isLatin) continue
+                if (!english && !isArabicScript) continue
+                candidates.add(Triple(item.optInt("count", 0), item.optLong("usedAt", 0L), word))
+            }
+            candidates.sortedWith(compareByDescending<Triple<Int, Long, String>> { it.first }
+                .thenByDescending { it.second })
+                .map { it.third }
+                .distinctBy { suggestionDedupKey(it) }
+                .take(20)
+        } catch (_: Exception) { emptyList() }
+    }
+
+    private fun isWordBoundaryInput(value: String): Boolean {
+        if (value.isEmpty()) return false
+        val cp = value.codePointAt(0)
+        if (Character.isWhitespace(cp)) return true
+        return when (Character.getType(cp)) {
+            Character.CONNECTOR_PUNCTUATION.toInt(),
+            Character.DASH_PUNCTUATION.toInt(),
+            Character.START_PUNCTUATION.toInt(),
+            Character.END_PUNCTUATION.toInt(),
+            Character.INITIAL_QUOTE_PUNCTUATION.toInt(),
+            Character.FINAL_QUOTE_PUNCTUATION.toInt(),
+            Character.OTHER_PUNCTUATION.toInt() -> true
+            else -> false
+        }
+    }
+
     private fun commit(s: String) {
         if (addSuggestionMode) {
             suggestionDraft.append(s)
@@ -2067,6 +2179,7 @@ class FastKeysImeService : InputMethodService() {
             return
         }
         val connection = currentInputConnection ?: return
+        if (isWordBoundaryInput(s)) learnWordBeforeCursor()
         connection.beginBatchEdit()
         connection.commitText(s, 1)
         connection.endBatchEdit()

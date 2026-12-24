@@ -48,6 +48,7 @@ class FastKeysImeService : InputMethodService() {
     private var addSuggestionMode = false
     private var suggestionDraft = StringBuilder()
     private val suggestionHighlightViews = mutableMapOf<String, TextView>()
+    private val suggestionChipBaseTextSizes = mutableMapOf<String, Float>()
     private val suggestionChipLocations = mutableMapOf<String, Pair<HorizontalScrollView, TextView>>()
     private var lastSuggestionPrefix = ""
     private val suggestionHighlightUpdate = Runnable { updateMatchingSuggestionHighlights() }
@@ -84,14 +85,31 @@ class FastKeysImeService : InputMethodService() {
         val trimmedBefore = before.trimEnd()
         val separator = trimmedBefore.indexOfLast { it.isWhitespace() }
         val prefix = trimmedBefore.substring(separator + 1).lowercase()
-        if (prefix == lastSuggestionPrefix) return
-        lastSuggestionPrefix = prefix
+        // Include the open-delimiter state in the update key: typing inside () must
+        // continue to refresh the matching state even when the current word is unchanged.
+        val lastOpenParen = trimmedBefore.lastIndexOf('(')
+        val lastCloseParen = trimmedBefore.lastIndexOf(')')
+        val insideParentheses = lastOpenParen > lastCloseParen
+        val updateKey = "$prefix|$insideParentheses"
+        if (updateKey == lastSuggestionPrefix) return
+        lastSuggestionPrefix = updateKey
         val matchingItems = mutableListOf<String>()
         suggestionHighlightViews.forEach { (phrase, chip) ->
             chip.clearAnimation()
             val normalizedPhrase = phrase.lowercase()
-            val match = prefix.isNotEmpty() &&
-                (normalizedPhrase.startsWith(prefix) || prefix.startsWith(normalizedPhrase))
+            val plainPhrase = normalizedPhrase
+                .replace(Regex("[\\[\\]«»()]"), "")
+                .trim()
+            val ordinaryMatch = prefix.isNotEmpty() &&
+                (normalizedPhrase.startsWith(prefix) || prefix.startsWith(normalizedPhrase) ||
+                    (plainPhrase.isNotEmpty() &&
+                        (plainPhrase.startsWith(prefix) || prefix.startsWith(plainPhrase))))
+            val match = when (phrase) {
+                "[قطعی]" -> ordinaryMatch ||
+                    (prefix.isNotEmpty() && "قطعی".startsWith(prefix.removePrefix("[")))
+                "()" -> prefix.contains('(') || prefix.contains(')') || insideParentheses
+                else -> ordinaryMatch
+            }
             if (match) matchingItems.add(phrase)
             val fill = if (match) Color.argb(95, 70, 160, 255) else prefs().getInt("appearance_suggestions_bg", Color.WHITE)
             val stroke = if (match) Color.rgb(75, 155, 245) else Color.rgb(205, 211, 222)
@@ -146,7 +164,7 @@ class FastKeysImeService : InputMethodService() {
             parent: LinearLayout, label: String, weight: Float = 1f, bg: Int = cream,
             size: Float = textSize, longAction: (() -> Unit)? = null,
             variants: List<String> = emptyList(), textColor: Int = navy,
-            cornerMark: String? = null, cornerMarkColor: Int = Color.YELLOW, action: (() -> Unit)? = null
+            cornerMark: String? = null, cornerMarkColor: Int = Color.YELLOW, cornerMarkSize: Float = 13f, action: (() -> Unit)? = null
         ): Button {
             val toolLabels = setOf("←", "→", "↑", "↓", "Undo", "Redo", "Copy", "Paste", "All", "Select", "Select✓", "😀", "#+=", "اعراب", "Setup", "Keyboard Size")
             val section = when {
@@ -163,7 +181,7 @@ class FastKeysImeService : InputMethodService() {
             val b = object : Button(this) {
                 private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = cornerMarkColor
-                    setTextSize(dp(13f).toFloat())
+                    setTextSize(dp(cornerMarkSize).toFloat())
                     typeface = Typeface.DEFAULT_BOLD
                 }
                 private val largeBulletPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -237,6 +255,7 @@ class FastKeysImeService : InputMethodService() {
         // Compact, persistent suggestion area: three fixed 24dp rows.
         suggestionHighlightViews.clear()
         suggestionChipLocations.clear()
+        suggestionChipBaseTextSizes.clear()
         lastSuggestionPrefix = "\u0000"
         val suggestionItems = readSuggestionItems()
         val recentSuggestions = recentSuggestionsForCurrentContext()
@@ -259,7 +278,12 @@ class FastKeysImeService : InputMethodService() {
             gravity = Gravity.CENTER_VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
-        val initialSuggestionRowHeight = prefs().getInt("suggestionRowsHeightDp", 24).coerceIn(24, 48)
+        val legacySuggestionHeight = prefs().getInt("suggestionRowsHeightDp", 24).coerceIn(12, 36)
+        val initialSuggestionScale = prefs().getInt(
+            "suggestionChipScalePercent",
+            (legacySuggestionHeight * 100 / 24).coerceIn(50, 150)
+        ).coerceIn(50, 150)
+        val initialSuggestionRowHeight = (24f * initialSuggestionScale / 100f).toInt().coerceIn(12, 36)
         val resizeHandle = TextView(this).apply {
             text = "↕"
             gravity = Gravity.CENTER
@@ -290,25 +314,35 @@ class FastKeysImeService : InputMethodService() {
                 }
                 val slider = SeekBar(this@FastKeysImeService).apply {
                     max = 100
-                    progress = ((initialSuggestionRowHeight - 24) * 100 / 24).coerceIn(0, 100)
+                    progress = (initialSuggestionScale - 50).coerceIn(0, 100)
                 }
-                fun applyHeight(progress: Int) {
-                    val normalized = progress.coerceIn(0, 100)
-                    val heightDp = 24 + normalized * 24 / 100
-                    valueLabel.text = "اندازه نوارها: ${normalized}٪  •  ${heightDp}dp"
+                fun applySuggestionScale(progress: Int) {
+                    val scalePercent = (progress.coerceIn(0, 100) + 50).coerceIn(50, 150)
+                    val scaleFactor = scalePercent / 100f
+                    val heightDp = (24f * scaleFactor).toInt().coerceIn(12, 36)
+                    valueLabel.text = "اندازه متن و نوارها: ${scalePercent}٪  •  ${heightDp}dp"
                     suggestionScrolls.forEach { scroll ->
                         scroll.layoutParams = scroll.layoutParams.apply { height = dp(heightDp.toFloat()) }
                     }
                     firstSuggestionLine.layoutParams = firstSuggestionLine.layoutParams.apply {
                         height = dp(heightDp.toFloat())
                     }
+                    suggestionChipBaseTextSizes.forEach { (item, baseSize) ->
+                        suggestionHighlightViews[item]?.setTextSize(
+                            android.util.TypedValue.COMPLEX_UNIT_SP,
+                            (baseSize * scaleFactor).coerceIn(5f, 48f)
+                        )
+                    }
                     suggestionBox.requestLayout()
-                    prefs().edit().putInt("suggestionRowsHeightDp", heightDp).apply()
+                    prefs().edit()
+                        .putInt("suggestionRowsHeightDp", heightDp)
+                        .putInt("suggestionChipScalePercent", scalePercent)
+                        .apply()
                 }
                 lateinit var resizePopup: PopupWindow
                 slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                        applyHeight(progress)
+                        applySuggestionScale(progress)
                     }
                     override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
                     override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
@@ -327,7 +361,7 @@ class FastKeysImeService : InputMethodService() {
                     isOutsideTouchable = true
                     showAtLocation(root, Gravity.CENTER, 0, 0)
                 }
-                applyHeight(slider.progress)
+                applySuggestionScale(slider.progress)
             }
         }
         firstSuggestionLine.addView(resizeHandle, LinearLayout.LayoutParams(dp(40f), dp(initialSuggestionRowHeight.toFloat())))
@@ -388,11 +422,13 @@ class FastKeysImeService : InputMethodService() {
                 text = if (item in recentSuggestions) "↻ $item" else item
                 contentDescription = if (item in recentSuggestions) "پیشنهاد اخیر: $item" else item
                 // Center short/single-piece labels; keep longer phrases start-aligned.
-                gravity = if (!item.contains(' ') || item.length <= 10) {
+                gravity = if (item == "«»" || item == "()" || !item.contains(' ') || item.length <= 10) {
                     Gravity.CENTER
                 } else {
                     Gravity.CENTER_VERTICAL or Gravity.START
                 }
+                textAlignment = if (item == "«»" || item == "()") View.TEXT_ALIGNMENT_CENTER else View.TEXT_ALIGNMENT_GRAVITY
+                textDirection = if (item == "«»" || item == "()") View.TEXT_DIRECTION_LTR else View.TEXT_DIRECTION_FIRST_STRONG
                 maxLines = 1
                 includeFontPadding = false
                 // Keep all three keyboard suggestion rows at their normal configured text color.
@@ -401,7 +437,7 @@ class FastKeysImeService : InputMethodService() {
                 // Short labels use more of the available chip space; long phrases
                 // remain slightly smaller so they stay legible in the 24dp rows.
                 val chipTextSize = when (item) {
-                    "«»" -> 34f
+                    "«»" -> 20f
                     "()" -> 17f
                     "تذکر :" -> 15f
                     else -> when {
@@ -410,7 +446,10 @@ class FastKeysImeService : InputMethodService() {
                         else -> 9.5f
                     }
                 }
-                this.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, chipTextSize)
+                val scaledChipTextSize = chipTextSize *
+                    (prefs().getInt("suggestionChipScalePercent", 100).coerceIn(50, 150) / 100f)
+                this.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, scaledChipTextSize.coerceIn(5f, 48f))
+                suggestionChipBaseTextSizes[item] = chipTextSize
                 // Strong bold weight for every suggested text label.
                 setTypeface(Typeface.DEFAULT, Typeface.BOLD)
                 if (item == "«»" || item == "()") setTextColor(Color.RED)
@@ -1038,13 +1077,13 @@ class FastKeysImeService : InputMethodService() {
             showHideMenu(hideAnchor)
         }
         if (page != PAGE_LETTERS) key(bottom, "⌫", .82f, red, 21f, longAction = { repeatDelete() }) { deleteOne() }
-        key(bottom, ":", .54f, cream, 19f, longAction = { commit(",") }, cornerMark = ",", cornerMarkColor = Color.rgb(35, 45, 95)) { commit(":") }
+        key(bottom, ":", .54f, cream, 19f, longAction = { commit(",") }, textColor = red, cornerMark = ",", cornerMarkColor = red, cornerMarkSize = 16f) { commit(":") }
         // The dedicated colon key sits immediately before the period key.
-        key(bottom, ".", .66f, cream, 20f, variants = variantsFor(".", english)) { commit(".") }
+        key(bottom, ".", .66f, cream, 20f, variants = variantsFor(".", english), textColor = red) { commit(".") }
         key(bottom, "Space", 2.0f, cream, 14f) { commit(" ") }
-        key(bottom, "،", .58f, cream, 19f) { commit("،") }
-        key(bottom, if (english) "?" else "؟", .54f, cream, 20f) { commit(if (english) "?" else "؟") }
-        key(bottom, "•", .52f, cream, 20f) { commit("•") }
+        key(bottom, "،", .58f, cream, 19f, textColor = red) { commit("،") }
+        key(bottom, if (english) "?" else "؟", .54f, cream, 20f, textColor = red) { commit(if (english) "?" else "؟") }
+        key(bottom, "•", .52f, cream, 20f, textColor = red) { commit("•") }
         key(bottom, "Enter", 1.05f, blue, 16f) { sendEnter() }
         root.addView(bottom)
         return root
@@ -1956,6 +1995,8 @@ class FastKeysImeService : InputMethodService() {
             connection.endBatchEdit()
         }
         rememberRecentSuggestion(recentContext, suggestion)
+        handler.removeCallbacks(suggestionHighlightUpdate)
+        handler.post(suggestionHighlightUpdate)
         // Avoid rebuilding the whole keyboard after each suggestion: this keeps
         // text entry responsive. Selection callbacks update the active highlight.
     }
@@ -1970,6 +2011,8 @@ class FastKeysImeService : InputMethodService() {
         connection.beginBatchEdit()
         connection.commitText(s, 1)
         connection.endBatchEdit()
+        handler.removeCallbacks(suggestionHighlightUpdate)
+        handler.post(suggestionHighlightUpdate)
     }
     private fun deleteOne() {
         if (addSuggestionMode) {
@@ -1985,6 +2028,8 @@ class FastKeysImeService : InputMethodService() {
             val count = if (before.length >= 2 && Character.isLowSurrogate(before.last()) && Character.isHighSurrogate(before[before.length - 2])) 2 else 1
             ic.deleteSurroundingText(count, 0)
         }
+        handler.removeCallbacks(suggestionHighlightUpdate)
+        handler.post(suggestionHighlightUpdate)
     }
     private fun repeatDelete() {
         stopRepeat()

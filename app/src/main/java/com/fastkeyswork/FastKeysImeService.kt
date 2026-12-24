@@ -120,7 +120,7 @@ class FastKeysImeService : InputMethodService() {
             variants: List<String> = emptyList(), textColor: Int = navy,
             cornerMark: String? = null, cornerMarkColor: Int = Color.YELLOW, action: (() -> Unit)? = null
         ): Button {
-            val toolLabels = setOf("←", "→", "↑", "↓", "Undo", "Redo", "Copy", "Paste", "All", "Select", "Select✓", "😀", "#+=", "اعراب", "Setup")
+            val toolLabels = setOf("←", "→", "↑", "↓", "Undo", "Redo", "Copy", "Paste", "All", "Select", "Select✓", "😀", "#+=", "اعراب", "Setup", "Keyboard Size")
             val section = when {
                 label in toolLabels -> "tools"
                 bg == brown -> "numbers"
@@ -148,7 +148,7 @@ class FastKeysImeService : InputMethodService() {
                 text = label
                 setTextColor(styledText)
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,
-                    (styledSize * scale.coerceAtLeast(.45f)).coerceIn(8f, 64f))
+                    (styledSize * scale).coerceIn(5f, 64f))
                 typeface = Typeface.DEFAULT_BOLD
                 isAllCaps = false
                 minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0
@@ -185,7 +185,7 @@ class FastKeysImeService : InputMethodService() {
                     false
                 }
             }
-            val height = dp(50.4f * scale * styledHeight).coerceAtLeast(dp(18f))
+            val height = dp(50.4f * scale * styledHeight).coerceAtLeast(dp(10f))
             parent.addView(b, LinearLayout.LayoutParams(0, height, weight).apply {
                 setMargins(dp(1f), dp(1f), dp(1f), dp(1f))
             })
@@ -485,21 +485,90 @@ class FastKeysImeService : InputMethodService() {
             sendShortcut(android.view.KeyEvent.KEYCODE_Z)
         }
         // These four controls are placed side by side in one horizontal row.
-        key(tools, "Redo", .38f, size = 9f) { sendShortcut(android.view.KeyEvent.KEYCODE_Y) }
-        key(tools, "😀", .38f, size = 12f) {
-            page = if (page == PAGE_EMOJI) PAGE_LETTERS else PAGE_EMOJI
-            refreshKeyboard()
-        }
-        key(tools, "#+=", .38f, size = 9f) {
-            page = if (page == PAGE_SYMBOLS) PAGE_LETTERS else PAGE_SYMBOLS
-            refreshKeyboard()
-        }
-        key(tools, "اعراب", .38f, size = 8f) {
-            page = if (page == PAGE_ARABIC) PAGE_LETTERS else PAGE_ARABIC
-            refreshKeyboard()
-        }
+        if (prefs().getBoolean("showToolRedo", true))
+            key(tools, "Redo", .55f, size = 9f) { sendShortcut(android.view.KeyEvent.KEYCODE_Y) }
+        if (prefs().getBoolean("showToolEmoji", true))
+            key(tools, "😀", .55f, size = 12f) {
+                page = if (page == PAGE_EMOJI) PAGE_LETTERS else PAGE_EMOJI
+                refreshKeyboard()
+            }
+        if (prefs().getBoolean("showToolSymbols", true))
+            key(tools, "#+=", .55f, size = 9f) {
+                page = if (page == PAGE_SYMBOLS) PAGE_LETTERS else PAGE_SYMBOLS
+                refreshKeyboard()
+            }
+        if (prefs().getBoolean("showToolArabic", true))
+            key(tools, "اعراب", .55f, size = 8f) {
+                page = if (page == PAGE_ARABIC) PAGE_LETTERS else PAGE_ARABIC
+                refreshKeyboard()
+            }
         key(tools, "Setup", .82f, size = 12f) {
             startActivity(android.content.Intent(this, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        val keyboardSizeButton = key(tools, "Keyboard Size", .82f, size = 10f) {
+            val current = prefs().getInt("keyboardScale", 100).coerceIn(10, 100)
+            val panel = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(14f), dp(10f), dp(14f), dp(10f))
+                background = GradientDrawable().apply {
+                    setColor(Color.WHITE)
+                    cornerRadius = dp(12f).toFloat()
+                    setStroke(dp(1f), Color.rgb(145, 165, 195))
+                }
+            }
+            val heading = TextView(this).apply {
+                text = "Keyboard Size"
+                setTextColor(navy)
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f)
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+            }
+            val valueLabel = TextView(this).apply {
+                text = "$current%"
+                setTextColor(navy)
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
+                gravity = Gravity.CENTER
+            }
+            val slider = SeekBar(this).apply {
+                max = 90
+                progress = current - 10
+            }
+            val range = TextView(this).apply {
+                text = "10%                                      100%"
+                setTextColor(navy)
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f)
+            }
+            lateinit var keyboardSizePopup: PopupWindow
+            val applyButton = Button(this).apply {
+                text = "Apply"
+                isAllCaps = false
+                setTextColor(navy)
+                setOnClickListener {
+                    val selected = (slider.progress + 10).coerceIn(10, 100)
+                    prefs().edit().putInt("keyboardScale", selected).apply()
+                    keyboardSizePopup.dismiss()
+                    refreshKeyboard()
+                }
+            }
+            panel.addView(heading, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(30f)))
+            panel.addView(valueLabel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(26f)))
+            panel.addView(slider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f)))
+            panel.addView(range, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(20f)))
+            panel.addView(applyButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38f)))
+            keyboardSizePopup = PopupWindow(panel, dp(280f), ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
+                isOutsideTouchable = true
+                setBackgroundDrawable(GradientDrawable().apply { setColor(Color.TRANSPARENT) })
+                elevation = dp(8f).toFloat()
+            }
+            slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    valueLabel.text = "${progress + 10}%"
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+            keyboardSizePopup.showAtLocation(root, Gravity.BOTTOM, 0, dp(100f))
         }
         // Recalculate widths from the actual remaining weights; all four small controls
         // receive their own adjacent horizontal slots.
@@ -532,7 +601,7 @@ class FastKeysImeService : InputMethodService() {
             }
         }
         if (prefs().getBoolean("showCopyToolsRow", true)) {
-            root.addView(toolsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60f * scale).coerceAtLeast(dp(40f))))
+            root.addView(toolsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f * scale).coerceAtLeast(dp(8f))))
         }
 
         // Compact symbol row: calculator, paired marks and frequently used operators stay together at the left.
@@ -576,7 +645,7 @@ class FastKeysImeService : InputMethodService() {
             symbolKey.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, (28.8f * scale.coerceAtLeast(.45f)).coerceIn(8f, 64f))
             symbolKey.layoutParams = (symbolKey.layoutParams as LinearLayout.LayoutParams).apply {
                 width = dp(42f)
-                height = dp(33.6f * scale * prefs().getInt("appearance_symbols_height", 100).coerceIn(60, 150) / 100f).coerceAtLeast(dp(18f))
+                height = dp(33.6f * scale * prefs().getInt("appearance_symbols_height", 100).coerceIn(60, 150) / 100f).coerceAtLeast(dp(10f))
                 weight = 0f
             }
             symbolKey.setOnTouchListener { view, event ->
@@ -589,7 +658,7 @@ class FastKeysImeService : InputMethodService() {
             }
         }
         if (prefs().getBoolean("showBracketSymbolsRow", true)) {
-            root.addView(symbolScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36f * scale * prefs().getInt("appearance_symbols_height", 100).coerceIn(60, 150) / 100f).coerceAtLeast(dp(24f))))
+            root.addView(symbolScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36f * scale * prefs().getInt("appearance_symbols_height", 100).coerceIn(60, 150) / 100f).coerceAtLeast(dp(10f))))
         }
 
         // The number row sits directly above the alphabet and follows the active language.
@@ -842,7 +911,11 @@ class FastKeysImeService : InputMethodService() {
             "showSuggestionBar" to "نوار کلمات پیشنهادی",
             "showCopyToolsRow" to "ردیف اول (کلیدهای Copy و ابزارها)",
             "showBracketSymbolsRow" to "ردیف دوم (کلیدهای نمادها و ][)",
-            "showNumberRow" to "ردیف شماره‌ها"
+            "showNumberRow" to "ردیف شماره‌ها",
+            "showToolRedo" to "کلید Redo",
+            "showToolEmoji" to "کلید Emoji",
+            "showToolSymbols" to "کلید #+=",
+            "showToolArabic" to "کلید اعراب"
         )
 
         options.forEach { (preferenceKey, title) ->
@@ -1046,7 +1119,17 @@ class FastKeysImeService : InputMethodService() {
     }
 
     private fun showVariants(anchor: View, variants: List<String>) {
+        // Always close the previous variants window before opening another one.
         suggestionsPopup?.dismiss()
+        suggestionsPopup = null
+
+        var activePopup: PopupWindow? = null
+        fun closeVariantsWindow() {
+            activePopup?.dismiss()
+            if (suggestionsPopup === activePopup) suggestionsPopup = null
+            activePopup = null
+        }
+
         val strip = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1062,12 +1145,13 @@ class FastKeysImeService : InputMethodService() {
             setTextColor(Color.WHITE); setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 25f)
             background = GradientDrawable().apply { setColor(red); cornerRadius = dp(7f).toFloat() }
             setOnClickListener {
-                suggestionsPopup?.dismiss()
-                suggestionsPopup = null
+                closeVariantsWindow()
                 deleteOne()
             }
         }
-        strip.addView(popupDelete, LinearLayout.LayoutParams(dp(58f), dp(60f)).apply { setMargins(dp(2f), 0, dp(2f), 0) })
+        strip.addView(popupDelete, LinearLayout.LayoutParams(dp(58f), dp(60f)).apply {
+            setMargins(dp(2f), 0, dp(2f), 0)
+        })
         variants.distinct().forEach { variant ->
             val button = TextView(this).apply {
                 text = variant
@@ -1078,13 +1162,15 @@ class FastKeysImeService : InputMethodService() {
                 setPadding(dp(5f), dp(4f), dp(5f), dp(4f))
                 minWidth = dp(54f)
                 minHeight = dp(58f)
+                isClickable = true
+                isFocusable = false
                 background = GradientDrawable().apply {
                     setColor(Color.rgb(255, 248, 218))
                     cornerRadius = dp(7f).toFloat()
                 }
                 setOnClickListener {
-                    suggestionsPopup?.dismiss()
-                    suggestionsPopup = null
+                    // Dismiss this exact popup synchronously before committing the variant.
+                    closeVariantsWindow()
                     commit(variant)
                 }
             }
@@ -1098,17 +1184,22 @@ class FastKeysImeService : InputMethodService() {
             addView(strip, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
         val popupWidth = (resources.displayMetrics.widthPixels - dp(12f)).coerceAtLeast(dp(180f))
-        suggestionsPopup = PopupWindow(scroller, popupWidth, dp(70f), false).apply {
+        val popup = PopupWindow(scroller, popupWidth, dp(70f), false).apply {
             elevation = dp(10f).toFloat()
             isFocusable = false
             isTouchable = true
             isOutsideTouchable = false
             isClippingEnabled = false
             setBackgroundDrawable(GradientDrawable().apply { setColor(Color.TRANSPARENT) })
-            showAsDropDown(anchor, 0, -anchor.height - dp(74f))
+            setOnDismissListener {
+                if (suggestionsPopup === this) suggestionsPopup = null
+                if (activePopup === this) activePopup = null
+            }
         }
+        activePopup = popup
+        suggestionsPopup = popup
+        popup.showAsDropDown(anchor, 0, -anchor.height - dp(74f))
     }
-
 
     private fun readSuggestionItems(): List<String> {
         val preferences = prefs()
@@ -1164,6 +1255,16 @@ class FastKeysImeService : InputMethodService() {
             } catch (_: Exception) { emptyList() }
             saveSuggestionItems((current + bottomRowSuggestionItems()).distinct())
             preferences.edit().putBoolean("suggestionBottomRowV1Merged", true).apply()
+        }
+
+        // Add the two newly requested suggestions to existing installations once.
+        if (!preferences.getBoolean("suggestionPlacementV2Merged", false)) {
+            val current = try {
+                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
+                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
+            } catch (_: Exception) { emptyList() }
+            saveSuggestionItems((current + listOf("آیا", "قرار بده")).distinct())
+            preferences.edit().putBoolean("suggestionPlacementV2Merged", true).apply()
         }
 
         // Add the requested distinct vocabulary to a dedicated third row on existing installs.
@@ -1234,6 +1335,7 @@ class FastKeysImeService : InputMethodService() {
             "InWorking",
             "فایل",
             "پوشه",
+            "آیا",
             "ببین",
             "اینکه",
             "من فکر می کنم",
@@ -1289,7 +1391,8 @@ class FastKeysImeService : InputMethodService() {
         "غیرفعال است !",
         "بیار دانلود",
         "اصلاحش کن",
-        "انجام بده"
+        "انجام بده",
+        "قرار بده"
     )
 
     private fun leftPrioritySuggestionItems(): List<String> = listOf(

@@ -138,14 +138,23 @@ class FastKeysImeService : InputMethodService() {
                     setTextSize(dp(13f).toFloat())
                     typeface = Typeface.DEFAULT_BOLD
                 }
+                private val largeBulletPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = styledText
+                    style = Paint.Style.FILL
+                }
                 override fun onDraw(canvas: Canvas) {
                     super.onDraw(canvas)
+                    // Draw the • key as a solid circle with roughly three times
+                    // the normal bullet's visible diameter, without clipping the key.
+                    if (label == "•") {
+                        canvas.drawCircle(width / 2f, height / 2f, dp(6f).toFloat(), largeBulletPaint)
+                    }
                     cornerMark?.let { mark ->
                         canvas.drawText(mark, dp(4f).toFloat(), dp(15f).toFloat(), markPaint)
                     }
                 }
             }.apply {
-                text = label
+                text = if (label == "•") "" else label
                 setTextColor(styledText)
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,
                     (styledSize * scale).coerceIn(5f, 64f))
@@ -212,7 +221,8 @@ class FastKeysImeService : InputMethodService() {
                 .toInt().coerceIn(0, 100)
         }
         var suggestionPercent = savedSuggestionPercent
-        var suggestionHeight = (16 + 44f * suggestionPercent / 100f).toInt()
+        // The paired punctuation chips use triple-size red text, so reserve enough row height.
+        var suggestionHeight = (16 + 44f * suggestionPercent / 100f).toInt().coerceAtLeast(48)
         val suggestionBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(suggestionBg)
@@ -268,7 +278,7 @@ class FastKeysImeService : InputMethodService() {
             ViewGroup.LayoutParams.MATCH_PARENT, dp(suggestionHeight.toFloat())))
         val baseSuggestionFontSize = prefs().getInt("appearance_suggestions_textSize", prefs().getInt("suggestionTextSize", 12)).toFloat().coerceIn(8f, 40f)
         fun applySuggestionHeight(newHeight: Int) {
-            suggestionHeight = newHeight.coerceIn(16, 60)
+            suggestionHeight = newHeight.coerceIn(16, 60).coerceAtLeast(48)
             suggestionScrolls.forEach { scrollView ->
                 (scrollView.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
                     lp.height = dp(suggestionHeight.toFloat())
@@ -280,7 +290,9 @@ class FastKeysImeService : InputMethodService() {
                 firstSuggestionLine.layoutParams = lp
             }
             val scaledText = (baseSuggestionFontSize * suggestionHeight / 27f).coerceIn(8f, 40f)
-            suggestionHighlightViews.values.forEach { it.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, scaledText) }
+            suggestionHighlightViews.forEach { (phrase, chip) ->
+                chip.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (phrase == "«»" || phrase == "()") (baseSuggestionFontSize * 3f).coerceAtMost(44f) else scaledText)
+            }
             suggestionPercent = (((suggestionHeight - 16) * 100f) / 44f).toInt().coerceIn(0, 100)
             prefs().edit().putInt("suggestion_bar_size_percent", suggestionPercent).apply()
         }
@@ -367,8 +379,14 @@ class FastKeysImeService : InputMethodService() {
                 // Keep all three keyboard suggestion rows at their normal configured text color.
                 // The requested faint predictive text belongs inside the target editor field,
                 // not on these keyboard suggestion chips.
-                setTextColor(suggestionText)
-                this.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, (prefs().getInt("appearance_suggestions_textSize", suggestionFontSize.toInt()).toFloat().coerceIn(8f, 40f) * suggestionHeight / 27f).coerceIn(8f, 40f))
+                val normalSuggestionSize = (prefs().getInt("appearance_suggestions_textSize", suggestionFontSize.toInt()).toFloat().coerceIn(8f, 40f) * suggestionHeight / 27f).coerceIn(8f, 40f)
+                this.setTextSize(
+                    android.util.TypedValue.COMPLEX_UNIT_SP,
+                    if (item == "«»" || item == "()") (baseSuggestionFontSize * 3f).coerceAtMost(44f) else normalSuggestionSize
+                )
+                if (item == "«»" || item == "()") setTextColor(Color.RED)
+                else setTextColor(suggestionText)
+                ellipsize = android.text.TextUtils.TruncateAt.END
                 setPadding(0, 0, 0, 0)
                 if (!item.contains(' ') || item.length <= 10) {
                     minWidth = dp(48f)
@@ -1392,6 +1410,18 @@ class FastKeysImeService : InputMethodService() {
             preferences.edit().putBoolean("suggestionRowsV3Merged", true).apply()
         }
 
+        // Apply the latest requested row placements and remove duplicate suggestion entries.
+        if (!preferences.getBoolean("suggestionLayoutV4Merged", false)) {
+            val current = try {
+                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
+                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
+            } catch (_: Exception) { emptyList() }
+            val updated = (current + listOf("ابزارت درست شد ؟", "من فکر می کنم", "«»", "()"))
+                .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            saveSuggestionItems(updated)
+            preferences.edit().putBoolean("suggestionLayoutV4Merged", true).apply()
+        }
+
         val raw = preferences.getString("suggestionItemsJson", "[]") ?: "[]"
         return try {
             val array = org.json.JSONArray(raw)
@@ -1406,7 +1436,7 @@ class FastKeysImeService : InputMethodService() {
             )
             val savedItems = (0 until array.length())
                 .mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
-                .distinct()
+                .distinctBy { it.replace(Regex("\\s+"), " ").trim() }
                 .filterNot { it in removedItems }
                 .filter { value -> value in leftPrioritySuggestionItems() || value in bottomRowSuggestionItems() || value in vocabularyRowSuggestionItems() || value.any { it.isWhitespace() } }
             // Apply the same explicit row ordering used by the suggestion UI.
@@ -1416,7 +1446,9 @@ class FastKeysImeService : InputMethodService() {
             // The Documents text file is the user-editable source of truth when present.
             val fileItems = readExternalSuggestionFile()
             if (fileItems != null) {
-                val cleaned = fileItems.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                val cleaned = (fileItems + listOf("ابزارت درست شد ؟", "من فکر می کنم", "«»", "()"))
+                    .map { it.trim() }.filter { it.isNotEmpty() }
+                    .distinctBy { it.replace(Regex("\\s+"), " ").trim() }
                 if (cleaned.isNotEmpty()) return orderSuggestionItems(cleaned)
             } else {
                 writeExternalSuggestionFile(ordered)
@@ -1433,15 +1465,16 @@ class FastKeysImeService : InputMethodService() {
         "فایل",
         "پوشه",
         "آیا",
-        "«»",
+        "کدخواهی",
         "افزایش بده",
         "کاهش بده",
         "حذفش کن",
-        "()",
-        "کدخواهی",
         "توضیح بده",
+        "من فکر می کنم",
         "کوچکترین",
-        "اینجوری"
+        "اینجوری",
+        "«»",
+        "()"
     )
 
     private fun bottomRowSuggestionItems(): List<String> = listOf(
@@ -1452,9 +1485,8 @@ class FastKeysImeService : InputMethodService() {
         "توضیح و کدخواهی کن",
         "قرار بده",
         "انجام بده",
-        "کار بعدی را شروع کنید",
-        "من فکر می کنم",
-        "توضیح بده"
+        "ابزارت درست شد ؟",
+        "کار بعدی را شروع کنید"
     )
 
     private fun leftPrioritySuggestionItems(): List<String> = listOf(

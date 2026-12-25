@@ -269,7 +269,6 @@ class FastKeysImeService : InputMethodService() {
         lastSuggestionPrefix = "\u0000"
         val suggestionItems = readSuggestionItems()
         masterSuggestionCache = suggestionItems
-        val recentSuggestions = recentSuggestionsForCurrentContext()
         val suggestionBg = prefs().getInt("appearance_suggestions_bg", Color.WHITE)
         // Requested fixed deep-navy text for every suggestion chip.
         val suggestionText = Color.rgb(8, 24, 76)
@@ -493,18 +492,13 @@ class FastKeysImeService : InputMethodService() {
                     setStroke(dp(1f), Color.rgb(205, 211, 222))
                 }
                 setPadding(dp(5f), 0, dp(5f), 0)
-                if (rowIndex == 2) {
-                    val referencePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        setTextSize(
-                            prefs().getInt(
-                                "appearance_suggestions_textSize",
-                                suggestionFontSize.toInt()
-                            ).toFloat().coerceIn(8f, 40f) * resources.displayMetrics.scaledDensity
-                        )
-                        typeface = Typeface.DEFAULT
-                    }
-                    minWidth = kotlin.math.ceil(referencePaint.measureText("تنظیمات") + dp(10f)).toInt()
+                // Every chip, in all three fixed rows, is at least as wide as
+                // the visible label «تاریخچه» at this chip's own text size.
+                val historyWidthPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    setTextSize(11.5f * resources.displayMetrics.scaledDensity)
+                    typeface = Typeface.DEFAULT_BOLD
                 }
+                minWidth = kotlin.math.ceil(historyWidthPaint.measureText("تاریخچه") + dp(10f)).toInt()
                 suggestionHighlightViews[item] = this
                 suggestionChipLocations[item] = suggestionScrolls[rowIndex] to this
                 setOnClickListener {
@@ -1773,6 +1767,11 @@ class FastKeysImeService : InputMethodService() {
                 setTextColor(textColor)
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 setPadding(dp(5f), 0, dp(5f), 0)
+                val historyWidthPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    textSize = 11.5f * resources.displayMetrics.scaledDensity
+                    typeface = Typeface.DEFAULT_BOLD
+                }
+                minWidth = kotlin.math.ceil(historyWidthPaint.measureText("تاریخچه") + dp(10f)).toInt()
                 background = GradientDrawable().apply {
                     setColor(bg)
                     cornerRadius = dp(5f).toFloat()
@@ -2140,23 +2139,30 @@ class FastKeysImeService : InputMethodService() {
                     connection.deleteSurroundingText(unfinishedWordLength, 0)
                 }
             }
-            // Paired delimiters must leave the insertion point between their mates.
-            // Every selected suggestion gets one trailing separator space.
-            // Keep the cursor inside paired delimiters while placing the space after them.
-            val nextChar = connection.getTextAfterCursor(1, 0)?.toString().orEmpty()
-            val needsSpace = nextChar.firstOrNull()?.isWhitespace() != true
+            // Normalize whitespace immediately after the cursor first. This makes
+            // selection deterministic: every suggestion leaves exactly one separator.
+            val following = connection.getTextAfterCursor(128, 0)?.toString().orEmpty()
+            var whitespaceUnits = 0
+            while (whitespaceUnits < following.length) {
+                val cp = Character.codePointAt(following, whitespaceUnits)
+                if (!Character.isWhitespace(cp) && cp != 0x00A0) break
+                whitespaceUnits += Character.charCount(cp)
+            }
+            if (whitespaceUnits > 0) connection.deleteSurroundingText(0, whitespaceUnits)
+
+            // Paired delimiters keep the cursor between their mates; the one
+            // separator is placed after the closing delimiter.
             when (suggestion) {
                 "«»" -> {
                     connection.commitText("«", 1)
-                    connection.commitText(if (needsSpace) "» " else "»", 0)
+                    connection.commitText("» ", 0)
                 }
                 "()" -> {
                     connection.commitText("(", 1)
-                    connection.commitText(if (needsSpace) ") " else ")", 0)
+                    connection.commitText(") ", 0)
                 }
                 else -> {
-                    val trailingSpace = if (needsSpace) " " else ""
-                    connection.commitText(suggestion + trailingSpace, 1)
+                    connection.commitText(suggestion.trimEnd() + " ", 1)
                 }
             }
         } finally {

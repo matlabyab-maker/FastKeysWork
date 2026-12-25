@@ -965,3 +965,47 @@ Implemented in source (build/device test pending):
 - فهرست پیشنهادهای یکتای ردیف سوم با تمام واژه‌ها و عبارت‌های جدید ارسالی کاربر گسترش یافت؛ موارد تکراری حذف شدند و ترتیب نخستین ظهور حفظ شد.
 - ۲۰ پیشنهاد قبلی ردیف سوم در ابتدای فهرست و با همان ترتیب باقی ماندند.
 - Build اندروید و آزمون روی دستگاه در این محیط اجرا نشده‌اند.
+
+
+USER REQUEST UPDATE (2026-12-25 — 20 ITEMS PER ROW)
+IMPLEMENTED IN SOURCE
+- The three visible suggestion rows are restricted to exactly their first 20 approved entries.
+- Saved preferences and the optional Documents/FastKeysWork_Suggested_Texts.txt list are also filtered to the same approved 60 entries; older appended, learned, bundled, and other extra items are removed when the suggestion list is read.
+- Row one retains its 20 priority phrases in the existing left-to-right order.
+- Row two retains its 20 approved phrases in the existing left-to-right order.
+- Row three retains only its original first 20 vocabulary entries; the later additions are no longer shown.
+- After selecting a suggestion, its own row is returned to the leftmost position so the first item is visible again.
+- Suggestion chip labels use centered gravity for short/single-piece labels; paired punctuation «» and () are explicitly centered and rendered left-to-right.
+- No network service or new dependency was introduced.
+
+NEEDS DEVICE TESTING
+- Confirm exactly 20 chips appear in each row on the target phone.
+- Select an item from each row and confirm that same row immediately returns to its first item on the left.
+- Visually verify centered text and paired punctuation at the chosen keyboard scale.
+- Run GitHub Actions / Gradle :app:assembleDebug and install the APK. Build and device tests have not been completed in this environment.
+
+FILES CHANGED IN THIS UPDATE
+- `app/src/main/java/com/fastkeyswork/FastKeysImeService.kt` — restricts the third-row vocabulary list to its first 20 entries and filters persisted/external suggestion lists to the approved 60 entries. The first and second rows already contained 20 items each; row-reset and centered-chip behavior were already present in the supplied source.
+- `FastKeysWork_REQUIREMENTS.txt` — records the 20-per-row rule and verification status.
+- `README_FA.md` — records the latest suggestion-row behavior and testing status.
+
+
+USER REQUEST UPDATE (2026-12-25 — latest suggestion behavior and additions)
+
+IMPLEMENTED IN SOURCE
+- After selecting a suggestion from any row, all three horizontally scrollable suggestion rows reset together to their leftmost (first-item) position.
+- Added the latest user-provided Persian words and phrases to the approved third-row suggestion vocabulary, preserving the prior entries.
+- Added a versioned migration so existing installations merge the new suggestions into saved preferences.
+- Duplicate detection uses normalized whitespace and Persian/Arabic letter variants; repeated entries are stored only once.
+- Suggestion insertion already adds one trailing separator space when the following character is not whitespace. This behavior is retained for the new entries as well, avoiding double spaces and preserving paired-delimiter cursor placement.
+- The previous 20-item-only cleanup remains as a legacy migration for older installations; the current approved vocabulary can now contain more than 20 entries and remains horizontally scrollable.
+
+NEEDS BUILD / DEVICE VERIFICATION
+- Run GitHub Actions or Gradle :app:assembleDebug.
+- Verify that selecting a suggestion in any of the three rows resets all three strips to their first items.
+- Verify the new entries appear in the third row, are not duplicated, and remain horizontally accessible.
+- Verify trailing spaces in Persian text editors and confirm no double spaces appear before existing whitespace or punctuation.
+
+FILES CHANGED IN THIS UPDATE
+- app/src/main/java/com/fastkeyswork/FastKeysImeService.kt
+- FastKeysWork_REQUIREMENTS.txt

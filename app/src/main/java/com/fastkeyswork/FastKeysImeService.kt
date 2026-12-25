@@ -391,7 +391,7 @@ class FastKeysImeService : InputMethodService() {
         suggestionBox.addView(firstSuggestionLine, 0, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(initialSuggestionRowHeight.toFloat())))
         val suggestionFontSize = prefs().getInt("suggestionTextSize", 12).toFloat().coerceIn(8f, 14f)
-        // Exactly the approved first 20 suggestions in each row are displayed.
+        // All approved suggestions are displayed in their horizontally scrollable rows.
         // Recent, learned, appended, bundled and custom-position entries are excluded.
         val suggestionRowsOrdered = mutableListOf(
             leftPrioritySuggestionItems().toMutableList(),
@@ -463,9 +463,11 @@ class FastKeysImeService : InputMethodService() {
                 suggestionChipLocations[item] = suggestionScrolls[rowIndex] to this
                 setOnClickListener {
                     commitSuggestion(item)
-                    // After choosing any suggestion, return this row to its normal
-                    // leftmost position so its first suggestion is immediately visible.
-                    suggestionScrolls[rowIndex].post { suggestionScrolls[rowIndex].scrollTo(0, 0) }
+                    // After choosing any suggestion, reset every suggestion strip
+                    // to its own first (leftmost) item together.
+                    suggestionScrolls.forEach { scroll ->
+                        scroll.post { scroll.scrollTo(0, 0) }
+                    }
                 }
                 setOnLongClickListener {
                     val updated = readSuggestionItems().toMutableList()
@@ -1605,7 +1607,7 @@ class FastKeysImeService : InputMethodService() {
                 .apply()
         }
 
-        // One-time cleanup: retain only the three explicitly approved 20-item groups.
+        // Legacy one-time cleanup: retain the approved groups from the earlier 20-item release.
         if (!preferences.getBoolean("suggestionKeepOnlyApproved20PerRowV1", false)) {
             val approved = leftPrioritySuggestionItems() + bottomRowSuggestionItems() + vocabularyRowSuggestionItems()
             saveSuggestionItems(approved)
@@ -1615,6 +1617,21 @@ class FastKeysImeService : InputMethodService() {
                 .putString("suggestionCustomPositions", "{}")
                 .putBoolean("suggestionKeepOnlyApproved20PerRowV1", true)
                 .apply()
+        }
+
+        // Add the latest user-requested suggestions to existing installations.
+        // Duplicate detection normalizes whitespace and Persian/Arabic letter variants.
+        if (!preferences.getBoolean("suggestionNewPhrasesV2Merged", false)) {
+            val current = try {
+                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
+                (0 until array.length()).mapNotNull {
+                    array.optString(it).trim().takeIf { value -> value.isNotBlank() }
+                }
+            } catch (_: Exception) { emptyList() }
+            val merged = (current + vocabularyRowSuggestionItems())
+                .distinctBy { suggestionDedupKey(it) }
+            saveSuggestionItems(merged)
+            preferences.edit().putBoolean("suggestionNewPhrasesV2Merged", true).apply()
         }
 
         val raw = preferences.getString("suggestionItemsJson", "[]") ?: "[]"
@@ -1629,26 +1646,30 @@ class FastKeysImeService : InputMethodService() {
                 "متن متنهای",
                 "•••••••"
             )
-            val bundledSuggestionKeys = readBundledAdditionalSuggestionItems()
-                .map { suggestionDedupKey(it) }.toSet()
+            val approvedItems = (
+                leftPrioritySuggestionItems() +
+                    bottomRowSuggestionItems() +
+                    vocabularyRowSuggestionItems()
+                ).distinctBy { suggestionDedupKey(it) }
+            val approvedKeys = approvedItems.map { suggestionDedupKey(it) }.toSet()
             val savedItems = (0 until array.length())
                 .mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
-                .map { if (it == "فایل") "تغییر" else it }
                 .distinctBy { suggestionDedupKey(it) }
                 .filterNot { it in removedItems }
-                .filter { value -> value in leftPrioritySuggestionItems() || value in bottomRowSuggestionItems() || value in vocabularyRowSuggestionItems() || suggestionDedupKey(value) in bundledSuggestionKeys || value.any { it.isWhitespace() } }
-            // Apply the same explicit row ordering used by the suggestion UI.
-            // This keeps the four requested first-row phrases in their fixed positions.
+                .filter { suggestionDedupKey(it) in approvedKeys }
+            // Keep the saved list globally deduplicated and in its approved row order.
             val ordered = orderSuggestionItems(savedItems)
             if (ordered != savedItems) saveSuggestionItems(ordered)
-            // The Documents text file is the user-editable source of truth when present.
+            // Keep the optional Documents list consistent with the approved suggestions.
             val fileItems = readExternalSuggestionFile()
             if (fileItems != null) {
-                val cleaned = (fileItems + listOf("ابزارت درست شد ؟", "من فکر می کنم", "«»", "()"))
-                    .map { it.trim() }.filter { it.isNotEmpty() }
-                    .map { if (it == "فایل") "تغییر" else it }
+                val cleaned = fileItems
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() && suggestionDedupKey(it) in approvedKeys }
                     .distinctBy { suggestionDedupKey(it) }
-                if (cleaned.isNotEmpty()) return orderSuggestionItems(cleaned)
+                val finalItems = orderSuggestionItems(cleaned)
+                if (finalItems != fileItems) writeExternalSuggestionFile(finalItems)
+                if (finalItems.isNotEmpty()) return finalItems
             } else {
                 writeExternalSuggestionFile(ordered)
             }
@@ -1684,24 +1705,14 @@ class FastKeysImeService : InputMethodService() {
             .distinctBy { suggestionDedupKey(it) }
     } catch (_: Exception) { emptyList() }
 
-    private fun vocabularyRowSuggestionItems(): List<String> = listOf(
-        // Existing first 20 unique suggestions remain in their original order.
+    private fun vocabularyRowSuggestionItems(): List<String> = (listOf(
+        // Original third-row suggestions, followed by the latest user-requested additions.
         "پروژه", "تذکر :", "[قطعی]", "پیشنهاد", "«»", "تغییر", "پوشه", "آیا",
         "کدخواهی", "افزایش بده", "کاهش بده", "حذفش کن", "()", "من فکر می کنم",
-        "توضیح بده", "کوچکترین", "اینجوری", "بزرگترین", "ترتیب", "چیدمان",
-        // User-requested additions; duplicates are removed while preserving first occurrence.
-        "چیدمان", "بررسی", "صفحه", "اصلی", "بگذار", "ببین", "بر اساس", "همین",
-        "چیز", "قسمت", "بخش", "ستون", "خوبتر", "بدتر", "رنگ", "تاریخ", "هریک",
-        "ترتیب", "نظم", "تنظیم", "تنظیمات", "قانون", "حجم", "کمتر", "بیشتر", "مدت",
-        "زمان", "فایلهای", "عمودی", "افقی", "ثبت", "نشان بده", "عکسش را بیار", "کنار هم",
-        "خراب", "ساختار", "ساخت", "سایر", "دیگر", "پیاده سازی", "شماره ها", "ردیف ها",
-        "متناسب", "دارد", "ندارد", "همیشه", "برا", "شما", "رسیدن", "مطلوب", "پیگیری",
-        "بعداً", "ذخیره", "مرتب", "های", "آنها را", "چجوری ؟", "اینجوری", "همین", "مکن",
-        "کن", "راه", "روش", "تو", "ما", "کارکرد", "بسازش", "بساز", "بیارش دانلود",
-        "دانلود", "تا اینجا", "پس از", "نتیجه", "احتمالاً", "تاریخچه", "پیام", "ها", "تمام",
-        "همه", "پیش", "سپس", "متنهای", "بویژه", "پوشه های", "هم ارتفاع", "هم اندازه",
-        "مانند", "شباهت", "کمک", "گروه", "چند بار", "وارد کن"
-    ).distinct()
+        "توضیح بده", "کوچکترین", "اینجوری", "بزرگترین", "ترتیب", "چیدمان"
+    ) + listOf(
+        "جوابت نیامد", "توضیح لازم نیست", "بفرست", "هرگز", "بررسی", "برای", "برابر", "یکدیگر", "باهم", "پایین", "بالا", "ازهم", "جدا", "جابجا", "لیست بیار", "جدول بیار", "شما", "تو", "من", "جای", "زیر", "روی", "برایش", "شان", "هایشان", "؟", "بپرداز", "تکمیل", "ناتمام", "آخرین", "اولین", "وسط", "بین", "شکست", "غلط", "خطاها", "خطا داد", "خطا", "نباشد", "قرار نده", "باشد", "باشند", "هست", "هستند", "نیستند", "نگذار", "جایگزین", "همانند", "همتراز", "پنهان", "پیدا", "گفتگو", "بگیر", "نگیر", "ساده", "پیچیده"
+    )).distinct()
 
     private fun bottomRowSuggestionItems(): List<String> = listOf(
         "پاسخ Cloudflare :", "پاسخ کدنویس Chat 4", "لطفاً درستش کن", "خطاهای این ورژن :",
@@ -1900,7 +1911,7 @@ class FastKeysImeService : InputMethodService() {
 
     /** Creates/updates Documents/FastKeysWork_Suggested_Texts.txt without broad storage permission. */
     private fun writeExternalSuggestionFile(items: List<String>) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || items.isEmpty()) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
         try {
             val collection = MediaStore.Files.getContentUri("external")
             val selection = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=?"

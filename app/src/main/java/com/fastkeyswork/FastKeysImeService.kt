@@ -1803,15 +1803,31 @@ class FastKeysImeService : InputMethodService() {
         .replace('ك', 'ک')
         .lowercase()
 
-    /** The two user-provided lists are bundled in one item-per-line UTF-8 asset. */
-    private fun readBundledAdditionalSuggestionItems(): List<String> = try {
-        assets.open("FastKeysWork_Additional_Suggestions.txt").bufferedReader(Charsets.UTF_8).useLines { lines ->
-            lines.map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .distinctBy { suggestionDedupKey(it) }
-                .toList()
-        }
-    } catch (_: Exception) { emptyList() }
+    /**
+     * Read the six independent bundled suggestion repositories in a stable order.
+     * The former single-file repository has been removed; duplicate detection remains global.
+     */
+    private fun readBundledAdditionalSuggestionItems(): List<String> {
+        val repositoryFiles = listOf(
+            "FastKeysWork_Suggestion_Repository_01.txt",
+            "FastKeysWork_Suggestion_Repository_02.txt",
+            "FastKeysWork_Suggestion_Repository_03.txt",
+            "FastKeysWork_Suggestion_Repository_04.txt",
+            "FastKeysWork_Suggestion_Repository_05.txt",
+            "FastKeysWork_Suggestion_Repository_06.txt"
+        )
+        return repositoryFiles.flatMap { fileName ->
+            try {
+                assets.open(fileName).bufferedReader(Charsets.UTF_8).useLines { lines ->
+                    lines.map { it.trim() }
+                        .filter { it.isNotEmpty() && !it.startsWith("#") }
+                        .toList()
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }.distinctBy { suggestionDedupKey(it) }
+    }
 
     /** Only the entries newly appended by the migration are distributed among the three rows. */
     private fun appendedSuggestionItems(): List<String> = try {

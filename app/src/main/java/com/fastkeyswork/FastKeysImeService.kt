@@ -292,14 +292,25 @@ class FastKeysImeService : InputMethodService() {
                 scroll.getChildAt(0)?.clearFocus()
                 scroll.post {
                     scroll.scrollTo(0, 0)
+                    scroll.fullScroll(View.FOCUS_LEFT)
                     scroll.getChildAt(0)?.let { child ->
                         child.clearFocus()
                         scroll.scrollTo(0, 0)
                     }
                 }
-                scroll.postOnAnimation { scroll.scrollTo(0, 0) }
-                scroll.postDelayed({ scroll.scrollTo(0, 0) }, 50L)
-                scroll.postDelayed({ scroll.scrollTo(0, 0) }, 180L)
+                scroll.postOnAnimation {
+                    scroll.scrollTo(0, 0)
+                    scroll.fullScroll(View.FOCUS_LEFT)
+                }
+                scroll.postDelayed({
+                    scroll.scrollTo(0, 0)
+                    scroll.fullScroll(View.FOCUS_LEFT)
+                }, 50L)
+                // Final correction after delayed editor/selection callbacks.
+                scroll.postDelayed({
+                    scroll.scrollTo(0, 0)
+                    scroll.fullScroll(View.FOCUS_LEFT)
+                }, 80L)
             }
         }
 

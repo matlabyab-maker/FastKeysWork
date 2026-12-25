@@ -202,6 +202,9 @@ class FastKeysImeService : InputMethodService() {
                 }
             }.apply {
                 text = if (label == "•") "" else label
+                gravity = Gravity.CENTER
+                textAlignment = View.TEXT_ALIGNMENT_CENTER
+                includeFontPadding = false
                 setTextColor(styledText)
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,
                     (styledSize * scale).coerceIn(5f, 64f))
@@ -398,8 +401,8 @@ class FastKeysImeService : InputMethodService() {
         listOf(suggestionRowsOrdered[0], suggestionRowsOrdered[1], suggestionRowsOrdered[2]).forEachIndexed { rowIndex, items ->
             items.forEachIndexed { suggestionIndex, item ->
             val chip = TextView(this).apply {
-                text = if (item in recentSuggestions) "↻ $item" else item
-                contentDescription = if (item in recentSuggestions) "پیشنهاد اخیر: $item" else item
+                text = item
+                contentDescription = item
                 // Center short/single-piece labels; keep longer phrases start-aligned.
                 gravity = if (item == "«»" || item == "()" || !item.contains(' ') || item.length <= 10) {
                     Gravity.CENTER
@@ -458,7 +461,12 @@ class FastKeysImeService : InputMethodService() {
                 }
                 suggestionHighlightViews[item] = this
                 suggestionChipLocations[item] = suggestionScrolls[rowIndex] to this
-                setOnClickListener { commitSuggestion(item) }
+                setOnClickListener {
+                    commitSuggestion(item)
+                    // After choosing any suggestion, return this row to its normal
+                    // leftmost position so its first suggestion is immediately visible.
+                    suggestionScrolls[rowIndex].post { suggestionScrolls[rowIndex].scrollTo(0, 0) }
+                }
                 setOnLongClickListener {
                     val updated = readSuggestionItems().toMutableList()
                     updated.remove(item); saveSuggestionItems(updated)
@@ -1677,10 +1685,23 @@ class FastKeysImeService : InputMethodService() {
     } catch (_: Exception) { emptyList() }
 
     private fun vocabularyRowSuggestionItems(): List<String> = listOf(
+        // Existing first 20 unique suggestions remain in their original order.
         "پروژه", "تذکر :", "[قطعی]", "پیشنهاد", "«»", "تغییر", "پوشه", "آیا",
         "کدخواهی", "افزایش بده", "کاهش بده", "حذفش کن", "()", "من فکر می کنم",
-        "توضیح بده", "کوچکترین", "اینجوری", "بزرگترین", "ترتیب", "چیدمان"
-    )
+        "توضیح بده", "کوچکترین", "اینجوری", "بزرگترین", "ترتیب", "چیدمان",
+        // User-requested additions; duplicates are removed while preserving first occurrence.
+        "چیدمان", "بررسی", "صفحه", "اصلی", "بگذار", "ببین", "بر اساس", "همین",
+        "چیز", "قسمت", "بخش", "ستون", "خوبتر", "بدتر", "رنگ", "تاریخ", "هریک",
+        "ترتیب", "نظم", "تنظیم", "تنظیمات", "قانون", "حجم", "کمتر", "بیشتر", "مدت",
+        "زمان", "فایلهای", "عمودی", "افقی", "ثبت", "نشان بده", "عکسش را بیار", "کنار هم",
+        "خراب", "ساختار", "ساخت", "سایر", "دیگر", "پیاده سازی", "شماره ها", "ردیف ها",
+        "متناسب", "دارد", "ندارد", "همیشه", "برا", "شما", "رسیدن", "مطلوب", "پیگیری",
+        "بعداً", "ذخیره", "مرتب", "های", "آنها را", "چجوری ؟", "اینجوری", "همین", "مکن",
+        "کن", "راه", "روش", "تو", "ما", "کارکرد", "بسازش", "بساز", "بیارش دانلود",
+        "دانلود", "تا اینجا", "پس از", "نتیجه", "احتمالاً", "تاریخچه", "پیام", "ها", "تمام",
+        "همه", "پیش", "سپس", "متنهای", "بویژه", "پوشه های", "هم ارتفاع", "هم اندازه",
+        "مانند", "شباهت", "کمک", "گروه", "چند بار", "وارد کن"
+    ).distinct()
 
     private fun bottomRowSuggestionItems(): List<String> = listOf(
         "پاسخ Cloudflare :", "پاسخ کدنویس Chat 4", "لطفاً درستش کن", "خطاهای این ورژن :",

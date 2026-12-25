@@ -25,6 +25,7 @@ import android.widget.LinearLayout
 import android.widget.HorizontalScrollView
 import android.widget.PopupWindow
 import android.widget.SeekBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 
@@ -275,24 +276,30 @@ class FastKeysImeService : InputMethodService() {
         val suggestionRows = listOf(row(), row(), row()).onEach {
             it.layoutDirection = View.LAYOUT_DIRECTION_LTR
             it.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            it.isFocusable = false
+            it.isFocusableInTouchMode = false
         }
         val suggestionScrolls = mutableListOf<HorizontalScrollView>()
 
-        // Reset all suggestion strips after a chip is selected. Do it immediately
-        // and again after layout so a pending scroll/layout pass cannot restore
-        // the previous horizontal position.
+        // Force all three suggestion strips to their physical left edge.
+        // Re-apply after commit/layout because IME selection callbacks can trigger
+        // child focus/scroll adjustments after a chip has been tapped.
         fun resetAllSuggestionRowsToStart() {
             suggestionScrolls.forEach { scroll ->
+                scroll.isSmoothScrollingEnabled = false
+                scroll.clearFocus()
                 scroll.scrollTo(0, 0)
-                scroll.fullScroll(View.FOCUS_LEFT)
+                scroll.getChildAt(0)?.clearFocus()
                 scroll.post {
                     scroll.scrollTo(0, 0)
-                    scroll.fullScroll(View.FOCUS_LEFT)
+                    scroll.getChildAt(0)?.let { child ->
+                        child.clearFocus()
+                        scroll.scrollTo(0, 0)
+                    }
                 }
-                scroll.postDelayed({
-                    scroll.scrollTo(0, 0)
-                    scroll.fullScroll(View.FOCUS_LEFT)
-                }, 80L)
+                scroll.postOnAnimation { scroll.scrollTo(0, 0) }
+                scroll.postDelayed({ scroll.scrollTo(0, 0) }, 50L)
+                scroll.postDelayed({ scroll.scrollTo(0, 0) }, 180L)
             }
         }
 
@@ -431,6 +438,8 @@ class FastKeysImeService : InputMethodService() {
                 textAlignment = if (item == "«»" || item == "()") View.TEXT_ALIGNMENT_CENTER else View.TEXT_ALIGNMENT_GRAVITY
                 textDirection = if (item == "«»" || item == "()") View.TEXT_DIRECTION_LTR else View.TEXT_DIRECTION_FIRST_STRONG
                 maxLines = 1
+                isFocusable = false
+                isFocusableInTouchMode = false
                 includeFontPadding = false
                 // Keep all three keyboard suggestion rows at their normal configured text color.
                 // The requested faint predictive text belongs inside the target editor field,
@@ -486,6 +495,8 @@ class FastKeysImeService : InputMethodService() {
                     resetAllSuggestionRowsToStart()
                     commitSuggestion(item)
                     resetAllSuggestionRowsToStart()
+                    // Final pass after selection/cursor callbacks have settled.
+                    handler.postDelayed({ resetAllSuggestionRowsToStart() }, 260L)
                 }
                 setOnLongClickListener {
                     val updated = readSuggestionItems().toMutableList()
@@ -1154,8 +1165,18 @@ class FastKeysImeService : InputMethodService() {
         }
 
         val popupWidth = dp(260f)
+        val scrollPanel = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            addView(panel, ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+
         val popup = PopupWindow(
-            panel, popupWidth, ViewGroup.LayoutParams.WRAP_CONTENT, false
+            scrollPanel, popupWidth, ViewGroup.LayoutParams.WRAP_CONTENT, false
         ).apply {
             elevation = dp(12f).toFloat()
             // A focusable PopupWindow can steal focus from the IME window on
@@ -1177,7 +1198,7 @@ class FastKeysImeService : InputMethodService() {
             View.MeasureSpec.makeMeasureSpec(popupWidth, View.MeasureSpec.AT_MOST),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         )
-        val popupHeight = panel.measuredHeight.coerceAtLeast(dp(100f))
+        val desiredPopupHeight = panel.measuredHeight.coerceAtLeast(dp(100f))
 
         val root = anchor.rootView
         val rootOnScreen = IntArray(2)
@@ -1189,6 +1210,11 @@ class FastKeysImeService : InputMethodService() {
             ?: resources.displayMetrics.widthPixels
         val rootHeight = root.height.takeIf { it > 0 }
             ?: resources.displayMetrics.heightPixels
+        val popupHeight = desiredPopupHeight.coerceAtMost(
+            (rootHeight - dp(16f)).coerceAtLeast(dp(120f))
+        )
+        // Give the scroll container a bounded height so every Hide option remains
+        // reachable even when other keyboard rows have been hidden.
 
         val anchorLeftInRoot = anchorOnScreen[0] - rootOnScreen[0]
         val anchorTopInRoot = anchorOnScreen[1] - rootOnScreen[1]
@@ -1197,13 +1223,14 @@ class FastKeysImeService : InputMethodService() {
 
         val aboveY = anchorTopInRoot - popupHeight - dp(6f)
         val belowY = anchorTopInRoot + anchor.height + dp(6f)
-        val y = if (aboveY >= dp(4f)) {
-            aboveY
-        } else {
-            belowY.coerceAtMost((rootHeight - popupHeight - dp(4f)).coerceAtLeast(dp(4f)))
+        val y = when {
+            aboveY >= dp(4f) -> aboveY
+            belowY + popupHeight <= rootHeight - dp(4f) -> belowY
+            else -> (rootHeight - popupHeight - dp(4f)).coerceAtLeast(dp(4f))
         }
 
         hideMenuPopup = popup
+        popup.height = popupHeight
         popup.showAtLocation(root, Gravity.TOP or Gravity.START, x, y)
     }
 

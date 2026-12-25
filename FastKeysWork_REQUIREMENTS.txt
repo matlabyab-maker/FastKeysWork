@@ -1028,3 +1028,20 @@ FILES CHANGED IN THIS UPDATE
 - app/src/main/java/com/fastkeyswork/FastKeysImeService.kt
 - FastKeysWork_REQUIREMENTS.txt
 - README_FA.md
+
+
+USER REQUEST UPDATE (2026-12-25 — screenshot-based fixes)
+
+IMPLEMENTED IN SOURCE
+- Strengthened suggestion-row reset: after selecting any suggestion, all three horizontal strips are explicitly reset to scrollX=0 (physical left edge), immediately and after layout, animation, selection callbacks, and a final delayed pass.
+- Disabled focus on suggestion-row containers and chips to prevent focus-driven automatic horizontal scrolling from overriding the reset.
+- Reworked the Hide options popup to use a vertically scrollable container with a height bounded to the available keyboard window.
+- The Hide popup now keeps every option in the list and makes lower options reachable by vertical scrolling even when keyboard rows are hidden or the available window is short.
+- Popup placement now clamps to the available root window instead of allowing the panel to be clipped below the keyboard.
+
+NEEDS DEVICE VERIFICATION
+- Select a chip in the third suggestion row after horizontally scrolling it; verify all three rows return to their physical left edge.
+- Repeat with the first and second rows.
+- Hide one or more keyboard rows, open Hide, and scroll the popup to verify all eight options remain accessible.
+- Verify popup item toggles still persist and refresh the keyboard.
+- Run Gradle :app:assembleDebug / GitHub Actions and install on the target device; no build was run in this environment.

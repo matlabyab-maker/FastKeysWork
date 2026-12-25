@@ -1009,3 +1009,22 @@ NEEDS BUILD / DEVICE VERIFICATION
 FILES CHANGED IN THIS UPDATE
 - app/src/main/java/com/fastkeyswork/FastKeysImeService.kt
 - FastKeysWork_REQUIREMENTS.txt
+
+
+USER BUG FIX (2026-12-25 — suggestion rows did not return to their starts)
+
+IMPLEMENTED IN SOURCE
+- Replaced the single posted scrollTo(0, 0) call with a shared reset routine for all three suggestion HorizontalScrollViews.
+- On every suggestion-chip selection, all three rows are reset before and after commitSuggestion().
+- Each row is reset immediately, on the next UI-queue pass, and once more after 80ms using both scrollTo(0, 0) and fullScroll(View.FOCUS_LEFT). This covers delayed layout/IME callbacks that could otherwise leave the strips at their previous horizontal offsets.
+- Explicit LTR layout direction is retained for the suggestion strips and their content rows, making the first item the leftmost item.
+
+NEEDS VERIFICATION
+- Build with GitHub Actions / Gradle :app:assembleDebug.
+- On device, scroll each suggestion row away from its beginning, then select a chip from each row in turn; verify all three rows return to their first/leftmost items.
+- Repeat while typing in multiple apps and with the keyboard resized.
+
+FILES CHANGED IN THIS UPDATE
+- app/src/main/java/com/fastkeyswork/FastKeysImeService.kt
+- FastKeysWork_REQUIREMENTS.txt
+- README_FA.md

@@ -277,6 +277,25 @@ class FastKeysImeService : InputMethodService() {
             it.gravity = Gravity.START or Gravity.CENTER_VERTICAL
         }
         val suggestionScrolls = mutableListOf<HorizontalScrollView>()
+
+        // Reset all suggestion strips after a chip is selected. Do it immediately
+        // and again after layout so a pending scroll/layout pass cannot restore
+        // the previous horizontal position.
+        fun resetAllSuggestionRowsToStart() {
+            suggestionScrolls.forEach { scroll ->
+                scroll.scrollTo(0, 0)
+                scroll.fullScroll(View.FOCUS_LEFT)
+                scroll.post {
+                    scroll.scrollTo(0, 0)
+                    scroll.fullScroll(View.FOCUS_LEFT)
+                }
+                scroll.postDelayed({
+                    scroll.scrollTo(0, 0)
+                    scroll.fullScroll(View.FOCUS_LEFT)
+                }, 80L)
+            }
+        }
+
         val firstSuggestionLine = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -462,12 +481,11 @@ class FastKeysImeService : InputMethodService() {
                 suggestionHighlightViews[item] = this
                 suggestionChipLocations[item] = suggestionScrolls[rowIndex] to this
                 setOnClickListener {
+                    // Reset before and after insertion. The delayed passes handle
+                    // editor/IME layout callbacks that may run during commitText().
+                    resetAllSuggestionRowsToStart()
                     commitSuggestion(item)
-                    // After choosing any suggestion, reset every suggestion strip
-                    // to its own first (leftmost) item together.
-                    suggestionScrolls.forEach { scroll ->
-                        scroll.post { scroll.scrollTo(0, 0) }
-                    }
+                    resetAllSuggestionRowsToStart()
                 }
                 setOnLongClickListener {
                     val updated = readSuggestionItems().toMutableList()

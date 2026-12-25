@@ -388,45 +388,13 @@ class FastKeysImeService : InputMethodService() {
         suggestionBox.addView(firstSuggestionLine, 0, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(initialSuggestionRowHeight.toFloat())))
         val suggestionFontSize = prefs().getInt("suggestionTextSize", 12).toFloat().coerceIn(8f, 14f)
-        // Keep prioritized phrases in row one, existing phrases in row two,
-        // and the user's unique Persian vocabulary in a dedicated third row.
-        val lowerOrder = bottomRowSuggestionItems().filter { it in suggestionItems }
-        val vocabularyOrder = vocabularyRowSuggestionItems().filter { it in suggestionItems }
-        val leftPriority = leftPrioritySuggestionItems().filter { it in suggestionItems }
-        val appendedAll = appendedSuggestionItems().filter { it in suggestionItems }
-        val appendedSet = appendedAll.toSet()
-        val appendedRows = listOf(mutableListOf<String>(), mutableListOf<String>(), mutableListOf<String>())
-        appendedAll.forEachIndexed { index, item ->
-            // If an entry was already part of an older fixed row or recent list, leave it there.
-            if (item !in leftPriority && item !in lowerOrder && item !in vocabularyOrder && item !in recentSuggestions) {
-                appendedRows[index % 3].add(item)
-            }
-        }
-        val upperSuggestions = leftPriority + recentSuggestions
-            .filterNot { it in leftPriority || it in lowerOrder || it in vocabularyOrder } +
-            suggestionItems
-                .filterNot { it in lowerOrder || it in vocabularyOrder || it in leftPriority || it in recentSuggestions || it in appendedSet }
-                .sortedByDescending { it.length } + appendedRows[0]
-        val lowerSuggestions = lowerOrder + learnedTypingSuggestions() + appendedRows[1]
-        val thirdRowSuggestions = vocabularyOrder + appendedRows[2]
+        // Exactly the approved first 20 suggestions in each row are displayed.
+        // Recent, learned, appended, bundled and custom-position entries are excluded.
         val suggestionRowsOrdered = mutableListOf(
-            upperSuggestions.toMutableList(),
-            lowerSuggestions.toMutableList(),
-            thirdRowSuggestions.toMutableList()
+            leftPrioritySuggestionItems().toMutableList(),
+            bottomRowSuggestionItems().toMutableList(),
+            vocabularyRowSuggestionItems().toMutableList()
         )
-        val customPositions = try {
-            org.json.JSONObject(prefs().getString("suggestionCustomPositions", "{}") ?: "{}")
-        } catch (_: Exception) { org.json.JSONObject() }
-        val customEntries = customPositions.keys().asSequence().mapNotNull { key ->
-            val pos = customPositions.optJSONArray(key) ?: return@mapNotNull null
-            if (pos.length() < 2 || key !in suggestionItems) return@mapNotNull null
-            Triple(key, pos.optInt(0, 0).coerceIn(0, 2), pos.optInt(1, 0).coerceAtLeast(0))
-        }.sortedWith(compareBy<Triple<String, Int, Int>> { it.second }.thenBy { it.third }).toList()
-        customEntries.forEach { (item, _, _) -> suggestionRowsOrdered.forEach { it.remove(item) } }
-        customEntries.forEach { (item, row, order) ->
-            val target = suggestionRowsOrdered[row]
-            target.add(order.coerceIn(0, target.size), item)
-        }
         listOf(suggestionRowsOrdered[0], suggestionRowsOrdered[1], suggestionRowsOrdered[2]).forEachIndexed { rowIndex, items ->
             items.forEachIndexed { suggestionIndex, item ->
             val chip = TextView(this).apply {
@@ -1629,6 +1597,18 @@ class FastKeysImeService : InputMethodService() {
                 .apply()
         }
 
+        // One-time cleanup: retain only the three explicitly approved 20-item groups.
+        if (!preferences.getBoolean("suggestionKeepOnlyApproved20PerRowV1", false)) {
+            val approved = leftPrioritySuggestionItems() + bottomRowSuggestionItems() + vocabularyRowSuggestionItems()
+            saveSuggestionItems(approved)
+            preferences.edit()
+                .putString("suggestionAppendedWordsV1Json", "[]")
+                .putString("learnedTypingWordsV1Json", "[]")
+                .putString("suggestionCustomPositions", "{}")
+                .putBoolean("suggestionKeepOnlyApproved20PerRowV1", true)
+                .apply()
+        }
+
         val raw = preferences.getString("suggestionItemsJson", "[]") ?: "[]"
         return try {
             val array = org.json.JSONArray(raw)
@@ -1697,50 +1677,29 @@ class FastKeysImeService : InputMethodService() {
     } catch (_: Exception) { emptyList() }
 
     private fun vocabularyRowSuggestionItems(): List<String> = listOf(
-        "پروژه",
-        "تذکر :",
-        "[قطعی]",
-        "پیشنهاد",
-        "«»", // پنجمین پیشنهاد از چپ در ردیف سوم
-        "تغییر",
-        "پوشه",
-        "آیا",
-        "کدخواهی",
-        "افزایش بده",
-        "کاهش بده",
-        "حذفش کن",
-        "()", // بلافاصله پس از «حذفش کن»
-        "من فکر می کنم",
-        "توضیح بده",
-        "کوچکترین",
-        "اینجوری"
+        "پروژه", "تذکر :", "[قطعی]", "پیشنهاد", "«»", "تغییر", "پوشه", "آیا",
+        "کدخواهی", "افزایش بده", "کاهش بده", "حذفش کن", "()", "من فکر می کنم",
+        "توضیح بده", "کوچکترین", "اینجوری", "بزرگترین", "ترتیب", "چیدمان"
     )
 
     private fun bottomRowSuggestionItems(): List<String> = listOf(
-        "پاسخ Cloudflare :",
-        "پاسخ کدنویس Chat 4",
-        "لطفاً درستش کن",
-        "خطاهای این ورژن :",
-        "توضیح و کدخواهی کن",
-        "قرار بده",
-        "انجام بده",
-        "ابزارت درست شد ؟",
-        "کار بعدی را شروع کنید"
+        "پاسخ Cloudflare :", "پاسخ کدنویس Chat 4", "لطفاً درستش کن", "خطاهای این ورژن :",
+        "توضیح و کدخواهی کن", "قرار بده", "انجام بده", "ابزارت درست شد ؟", "کار بعدی را شروع کنید",
+        "نتیجهٔ اجرای دستور را بفرست", "متن کامل خطا را نمایش بده", "علت اصلی مشکل را پیدا کن",
+        "فقط بخش معیوب را اصلاح کن", "نسخهٔ کامل فایل را جایگزین کن", "تنظیمات Worker را بررسی کن",
+        "کد index.js را اصلاح کن", "پاسخ API را کنترل کن", "درخواست POST را آزمایش کن",
+        "خطای Deploy را گزارش بده", "بدون تغییر بخش‌های دیگر اصلاح کن"
     )
 
     private fun leftPrioritySuggestionItems(): List<String> = listOf(
-        "پروژه این ساختار را بیار برای دانلود",
-        "ادامه این پروژه اگر ممکنه لطفاً 🦾🌹",
-        "موارد تازه برای پیگیری در این پروژه :",
-        "این تغییرات وارد این پروژه شوند",
-        "اینکه لینکش خراب است !",
-        "در فایل app/build.gradle باید تنظیمات Java و Kotlin هر دو روی نسخه 17 قرار بگیرند (در صورت لزوم)",
-        "از روش ** برای فایل .yml در پوشه workflows استفاده کن",
-        "پروژه را دوباره بررسی کامل کن",
-        "تاریخچه گفتگوی این پروژه",
-        "حالا این کار را انجام بده :",
-        "حالا می خواهم یک پروژه برایم کدنویسی کنی",
-        "متن کامل بده"
+        "پروژه این ساختار را بیار برای دانلود", "ادامه این پروژه اگر ممکنه لطفاً 🦾🌹",
+        "موارد تازه برای پیگیری در این پروژه :", "این تغییرات وارد این پروژه شوند",
+        "این پروژه را از همین‌جا ادامه بده", "نسخهٔ کامل پروژه را آماده کن", "ساختار پوشه‌ها را حفظ کن",
+        "فایل‌های اصلی پروژه را تغییر نده", "همهٔ تغییرات را در سورس اعمال کن", "نسخهٔ نهایی را یکپارچه کن",
+        "فهرست فایل‌های تغییرکرده را بده", "گزارش تغییرات را هم بساز", "فایل‌های لازم را داخل ZIP قرار بده",
+        "پوشهٔ اضافی در ZIP نساز", "نام پروژه و فایل ZIP یکی باشد", "نسخهٔ قبلی را نگه دار",
+        "این مورد را به فهرست نیازمندی‌ها اضافه کن", "موارد انجام‌شده را مشخص کن",
+        "موارد باقی‌مانده را جدا بنویس", "پیش از تحویل، ساختار ZIP را بررسی کن"
     )
 
     private fun prioritySuggestionItems(): List<String> = leftPrioritySuggestionItems() + listOf(
@@ -2179,7 +2138,7 @@ class FastKeysImeService : InputMethodService() {
             return
         }
         val connection = currentInputConnection ?: return
-        if (isWordBoundaryInput(s)) learnWordBeforeCursor()
+        // Local vocabulary learning is disabled: only the approved fixed 20-item groups remain.
         connection.beginBatchEdit()
         connection.commitText(s, 1)
         connection.endBatchEdit()

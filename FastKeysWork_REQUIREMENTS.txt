@@ -1045,3 +1045,14 @@ NEEDS DEVICE VERIFICATION
 - Hide one or more keyboard rows, open Hide, and scroll the popup to verify all eight options remain accessible.
 - Verify popup item toggles still persist and refresh the keyboard.
 - Run Gradle :app:assembleDebug / GitHub Actions and install on the target device; no build was run in this environment.
+
+
+BUILD ERROR FIX (2026-12-25 — Kotlin unresolved LayoutParams)
+IMPLEMENTED IN SOURCE
+- Fixed the Kotlin compile error at FastKeysImeService.kt around line 1172.
+- Replaced the invalid `ScrollView.LayoutParams(...)` reference (ScrollView does not expose a nested LayoutParams class) with the valid `ViewGroup.LayoutParams(...)` when adding the Hide-menu panel to the ScrollView.
+- This preserves the intended MATCH_PARENT width and WRAP_CONTENT height of the panel inside the vertical scroll container.
+
+NEEDS VERIFICATION
+- Re-run GitHub Actions / Gradle :app:assembleDebug.
+- Confirm there are no further Kotlin compilation errors and test the Hide popup on-device.

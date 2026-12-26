@@ -3,6 +3,13 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 android {
+    // Keep the six suggestion repositories in the shallow project-root folder /suggestions.
+    // Android still packages them as normal assets, so AssetManager access remains unchanged.
+    sourceSets {
+        getByName("main") {
+            assets.srcDirs("../suggestions")
+        }
+    }
     namespace = "com.fastkeyswork"
     compileSdk = 35
     defaultConfig {

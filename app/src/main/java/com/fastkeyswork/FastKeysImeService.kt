@@ -14,8 +14,6 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.animation.AlphaAnimation
-import android.view.animation.Animation
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputConnection
@@ -53,6 +51,7 @@ class FastKeysImeService : InputMethodService() {
     private val suggestionChipBaseTextSizes = mutableMapOf<String, Float>()
     private val suggestionChipLocations = mutableMapOf<String, Pair<HorizontalScrollView, TextView>>()
     private var lastSuggestionPrefix = ""
+    private val suggestionMatchStates = mutableMapOf<String, Boolean>()
     private var dynamicSuggestionRow: LinearLayout? = null
     private var dynamicSuggestionScroll: HorizontalScrollView? = null
     private var suggestionScrollViews: List<HorizontalScrollView> = emptyList()
@@ -79,9 +78,14 @@ class FastKeysImeService : InputMethodService() {
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         if (!addSuggestionMode && suggestionHighlightViews.isNotEmpty()) {
-            handler.removeCallbacks(suggestionHighlightUpdate)
-            handler.postDelayed(suggestionHighlightUpdate, 35L)
+            scheduleSuggestionUpdate()
         }
+    }
+
+    /** Coalesce rapid key events so suggestion work never runs once per keystroke. */
+    private fun scheduleSuggestionUpdate() {
+        handler.removeCallbacks(suggestionHighlightUpdate)
+        handler.postDelayed(suggestionHighlightUpdate, 75L)
     }
 
     private fun updateMatchingSuggestionHighlights() {
@@ -102,7 +106,6 @@ class FastKeysImeService : InputMethodService() {
         refreshDynamicSuggestionRow(prefix)
         val matchingItems = mutableListOf<String>()
         suggestionHighlightViews.forEach { (phrase, chip) ->
-            chip.clearAnimation()
             val normalizedPhrase = phrase.lowercase()
             val plainPhrase = normalizedPhrase
                 .replace(Regex("[\\[\\]«»()]"), "")
@@ -118,19 +121,17 @@ class FastKeysImeService : InputMethodService() {
                 else -> ordinaryMatch
             }
             if (match) matchingItems.add(phrase)
-            val fill = if (match) Color.argb(95, 70, 160, 255) else prefs().getInt("appearance_suggestions_bg", Color.WHITE)
-            val stroke = if (match) Color.rgb(75, 155, 245) else Color.rgb(205, 211, 222)
-            chip.background = GradientDrawable().apply {
-                setColor(fill)
-                cornerRadius = dp(5f).toFloat()
-                setStroke(dp(if (match) 2f else 1f), stroke)
-            }
-            if (match) {
-                chip.startAnimation(AlphaAnimation(0.45f, 1f).apply {
-                    duration = 650L
-                    repeatMode = Animation.REVERSE
-                    repeatCount = Animation.INFINITE
-                })
+            // Avoid rebuilding drawable objects and starting infinite animations on
+            // every input update. Only repaint chips whose match state changed.
+            if (suggestionMatchStates[phrase] != match) {
+                suggestionMatchStates[phrase] = match
+                val fill = if (match) Color.argb(95, 70, 160, 255) else prefs().getInt("appearance_suggestions_bg", Color.WHITE)
+                val stroke = if (match) Color.rgb(75, 155, 245) else Color.rgb(205, 211, 222)
+                chip.background = GradientDrawable().apply {
+                    setColor(fill)
+                    cornerRadius = dp(5f).toFloat()
+                    setStroke(dp(if (match) 2f else 1f), stroke)
+                }
             }
         }
         // Keep a matching chip in view whenever one is already visible. Only when
@@ -264,6 +265,8 @@ class FastKeysImeService : InputMethodService() {
 
         // Compact suggestion area: three fixed rows plus one contextual repository row.
         suggestionHighlightViews.clear()
+        suggestionMatchStates.clear()
+        lastSuggestionPrefix = ""
         suggestionChipLocations.clear()
         suggestionChipBaseTextSizes.clear()
         lastSuggestionPrefix = "\u0000"
@@ -272,12 +275,12 @@ class FastKeysImeService : InputMethodService() {
         val suggestionBg = prefs().getInt("appearance_suggestions_bg", Color.WHITE)
         // Requested fixed deep-navy text for every suggestion chip.
         val suggestionText = Color.rgb(8, 24, 76)
-        // All suggestion rows use the same fixed height.
+        // The first three suggestion rows share one height; the fourth is 4dp taller.
         val suggestionBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(suggestionBg)
         }
-        // All four suggestion rows use the same fixed height.
+        // The fourth contextual suggestion row is intentionally 4dp taller than the first three.
         val suggestionRows = listOf(row(), row(), row(), row()).onEach {
             it.layoutDirection = View.LAYOUT_DIRECTION_LTR
             it.gravity = Gravity.START or Gravity.CENTER_VERTICAL
@@ -367,9 +370,10 @@ class FastKeysImeService : InputMethodService() {
                     val scalePercent = (progress.coerceIn(0, 100) + 50).coerceIn(50, 150)
                     val scaleFactor = scalePercent / 100f
                     val heightDp = (25f * scaleFactor).toInt().coerceIn(13, 38)
-                    valueLabel.text = "اندازه متن و ارتفاع نوارها: ${scalePercent}٪  •  ${heightDp}dp"
-                    suggestionScrolls.forEach { scroll ->
-                        scroll.layoutParams = scroll.layoutParams.apply { height = dp(heightDp.toFloat()) }
+                    valueLabel.text = "سه ردیف اول: ${heightDp}dp  •  ردیف چهارم: ${heightDp + 4}dp"
+                    suggestionScrolls.forEachIndexed { index, scroll ->
+                        val rowHeightDp = heightDp + if (index == 3) 4 else 0
+                        scroll.layoutParams = scroll.layoutParams.apply { height = dp(rowHeightDp.toFloat()) }
                     }
                     firstSuggestionLine.layoutParams = firstSuggestionLine.layoutParams.apply {
                         height = dp(heightDp.toFloat())
@@ -420,9 +424,10 @@ class FastKeysImeService : InputMethodService() {
                 addView(contentRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
             }
             suggestionScrolls.add(scroll)
+            val rowHeightDp = initialSuggestionRowHeight + if (index == 3) 4 else 0
             val rowParams = LinearLayout.LayoutParams(
                 if (index == 0) 0 else ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(initialSuggestionRowHeight.toFloat())
+                dp(rowHeightDp.toFloat())
             )
             if (index == 0) {
                 rowParams.weight = 1f
@@ -1804,7 +1809,8 @@ class FastKeysImeService : InputMethodService() {
         .lowercase()
 
     /**
-     * Read the six independent bundled suggestion repositories in a stable order.
+     * Read the six independent bundled suggestion repositories from the project-root
+     * suggestions/ directory (registered as the Android main assets source set).
      * The former single-file repository has been removed; duplicate detection remains global.
      */
     private fun readBundledAdditionalSuggestionItems(): List<String> {
@@ -2185,8 +2191,7 @@ class FastKeysImeService : InputMethodService() {
             connection.endBatchEdit()
         }
         rememberRecentSuggestion(recentContext, suggestion)
-        handler.removeCallbacks(suggestionHighlightUpdate)
-        handler.post(suggestionHighlightUpdate)
+        scheduleSuggestionUpdate()
         // Avoid rebuilding the whole keyboard after each suggestion: this keeps
         // text entry responsive. Selection callbacks update the active highlight.
     }
@@ -2313,8 +2318,7 @@ class FastKeysImeService : InputMethodService() {
         connection.beginBatchEdit()
         connection.commitText(s, 1)
         connection.endBatchEdit()
-        handler.removeCallbacks(suggestionHighlightUpdate)
-        handler.post(suggestionHighlightUpdate)
+        scheduleSuggestionUpdate()
     }
     private fun deleteOne() {
         if (addSuggestionMode) {
@@ -2330,8 +2334,7 @@ class FastKeysImeService : InputMethodService() {
             val count = if (before.length >= 2 && Character.isLowSurrogate(before.last()) && Character.isHighSurrogate(before[before.length - 2])) 2 else 1
             ic.deleteSurroundingText(count, 0)
         }
-        handler.removeCallbacks(suggestionHighlightUpdate)
-        handler.post(suggestionHighlightUpdate)
+        scheduleSuggestionUpdate()
     }
     private fun repeatDelete() {
         stopRepeat()

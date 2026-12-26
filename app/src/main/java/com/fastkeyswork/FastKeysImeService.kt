@@ -32,6 +32,7 @@ class FastKeysImeService : InputMethodService() {
     private var shifted = false
     private var capsLocked = false
     private var selectionMode = false
+    private var selectionAnchor: Int? = null
     private var page = PAGE_LETTERS
     private var selectedEmojiCategory = "faces"
     private var emojiSearchQuery = ""
@@ -531,9 +532,27 @@ class FastKeysImeService : InputMethodService() {
         // Requested left-to-right order: All, Select, Paste, Copy, Undo,
         // followed by four individual horizontal controls and Setup.
         key(tools, "All", .66f, size = 12f) { editAction(android.R.id.selectAll, android.view.KeyEvent.KEYCODE_A) }
-        key(tools, if (selectionMode) "Select✓" else "Select", .55f, size = 11f) {
-            selectionMode = !selectionMode
-            Toast.makeText(this, if (selectionMode) "انتخاب با فلش‌ها فعال شد" else "انتخاب با فلش‌ها غیرفعال شد", Toast.LENGTH_SHORT).show()
+        key(tools, if (selectionMode) "Select 1/2" else "Select", .62f, size = 10f) {
+            val connection = currentInputConnection
+            if (!selectionMode) {
+                val extracted = connection?.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+                val anchor = extracted?.let { it.startOffset + it.selectionStart }
+                    ?: connection?.getTextBeforeCursor(10000, 0)?.length
+                    ?: 0
+                selectionAnchor = anchor.coerceAtLeast(0)
+                selectionMode = true
+                Toast.makeText(this, "نقطه شروع انتخاب ثبت شد؛ با فلش‌ها حرکت کنید و دوباره Select را بزنید", Toast.LENGTH_SHORT).show()
+            } else {
+                val extracted = connection?.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+                val end = extracted?.let { it.startOffset + it.selectionEnd }
+                    ?: connection?.getTextBeforeCursor(10000, 0)?.length
+                    ?: (selectionAnchor ?: 0)
+                val anchor = selectionAnchor ?: end
+                connection?.setSelection(anchor.coerceAtLeast(0), end.coerceAtLeast(0))
+                selectionAnchor = null
+                selectionMode = false
+                Toast.makeText(this, "انتخاب متن پایان یافت", Toast.LENGTH_SHORT).show()
+            }
             refreshKeyboard()
         }
         key(tools, "Paste", .76f, size = 12f) { editAction(android.R.id.paste, android.view.KeyEvent.KEYCODE_V) }

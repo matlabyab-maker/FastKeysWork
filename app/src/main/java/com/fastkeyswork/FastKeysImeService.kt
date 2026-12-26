@@ -275,12 +275,12 @@ class FastKeysImeService : InputMethodService() {
         val suggestionBg = prefs().getInt("appearance_suggestions_bg", Color.WHITE)
         // Requested fixed deep-navy text for every suggestion chip.
         val suggestionText = Color.rgb(8, 24, 76)
-        // The first three suggestion rows share one height; the fourth is 4dp taller.
+        // The first three suggestion rows share one height; the fourth is 5dp taller.
         val suggestionBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(suggestionBg)
         }
-        // The fourth contextual suggestion row is intentionally 4dp taller than the first three.
+        // The fourth contextual suggestion row is intentionally 5dp taller than the first three.
         val suggestionRows = listOf(row(), row(), row(), row()).onEach {
             it.layoutDirection = View.LAYOUT_DIRECTION_LTR
             it.gravity = Gravity.START or Gravity.CENTER_VERTICAL
@@ -370,9 +370,9 @@ class FastKeysImeService : InputMethodService() {
                     val scalePercent = (progress.coerceIn(0, 100) + 50).coerceIn(50, 150)
                     val scaleFactor = scalePercent / 100f
                     val heightDp = (25f * scaleFactor).toInt().coerceIn(13, 38)
-                    valueLabel.text = "سه ردیف اول: ${heightDp}dp  •  ردیف چهارم: ${heightDp + 4}dp"
+                    valueLabel.text = "سه ردیف اول: ${heightDp}dp  •  ردیف چهارم: ${heightDp + 5}dp"
                     suggestionScrolls.forEachIndexed { index, scroll ->
-                        val rowHeightDp = heightDp + if (index == 3) 4 else 0
+                        val rowHeightDp = heightDp + if (index == 3) 5 else 0
                         scroll.layoutParams = scroll.layoutParams.apply { height = dp(rowHeightDp.toFloat()) }
                     }
                     firstSuggestionLine.layoutParams = firstSuggestionLine.layoutParams.apply {
@@ -424,7 +424,7 @@ class FastKeysImeService : InputMethodService() {
                 addView(contentRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
             }
             suggestionScrolls.add(scroll)
-            val rowHeightDp = initialSuggestionRowHeight + if (index == 3) 4 else 0
+            val rowHeightDp = initialSuggestionRowHeight + if (index == 3) 5 else 0
             val rowParams = LinearLayout.LayoutParams(
                 if (index == 0) 0 else ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(rowHeightDp.toFloat())

@@ -38,9 +38,10 @@ class MainActivity : Activity() {
     private lateinit var deleteButton: Button
     private lateinit var statsText: TextView
     private lateinit var lineNumbers: TextView
-    private var internalKeyboardPersian = true
-    private var internalKeyboardShift = false
-    private var draggingEditorScrollbar = false
+    private lateinit var scrollHandle: android.view.View
+    private var draggingScrollHandle = false
+    private var persianKeyboard = true
+    private var shifted = false
     private lateinit var internalKeyboard: ViewGroup
     private var currentUri: Uri? = null
     private var deleteMode = false
@@ -74,12 +75,11 @@ class MainActivity : Activity() {
         deleteButton = findViewById(R.id.deleteLineButton)
         statsText = findViewById(R.id.statsText)
         lineNumbers = findViewById(R.id.lineNumbers)
+        scrollHandle = findViewById(R.id.scrollHandle)
         internalKeyboard = findViewById(R.id.internalKeyboard)
-        findViewById<Button>(R.id.shareButton).setOnClickListener { shareDocumentText() }
-        findViewById<Button>(R.id.calculatorButton).setOnClickListener { showCalculator() }
         setupInternalKeyboard()
-        internalKeyboard.visibility = if (preferences.getBoolean("internal_keyboard", false)) android.view.View.VISIBLE else android.view.View.GONE
-        editor.showSoftInputOnFocus = internalKeyboard.visibility != android.view.View.VISIBLE
+        internalKeyboard.visibility = if (preferences.getBoolean("internal_keyboard", true)) android.view.View.VISIBLE else android.view.View.GONE
+        if (internalKeyboard.visibility == android.view.View.VISIBLE) suppressSystemKeyboard()
         handleIncomingIntent(intent)
 
         findViewById<Button>(R.id.projectButton).setOnClickListener { showProjectMenu() }
@@ -119,21 +119,39 @@ class MainActivity : Activity() {
             updateDeleteButton()
             statusText.text = if (deleteMode) "Delete mode ON — touch a line to delete it" else "Ready"
         }
-        editor.setOnTouchListener { view, event ->
-            val edge = 28 * resources.displayMetrics.density
-            if (event.actionMasked == MotionEvent.ACTION_DOWN && event.x >= view.width - edge) draggingEditorScrollbar = true
-            if (draggingEditorScrollbar && event.actionMasked in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP)) {
-                val maxScroll = (editor.layout?.height ?: 0) - editor.height
-                if (maxScroll > 0) editor.scrollTo(editor.scrollX, ((event.y / editor.height.coerceAtLeast(1)) * maxScroll).toInt().coerceIn(0, maxScroll))
-                if (event.actionMasked == MotionEvent.ACTION_UP) draggingEditorScrollbar = false
-                return@setOnTouchListener true
+        editor.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+            lineNumbers.scrollTo(0, scrollY)
+            updateScrollHandle()
+        }
+        scrollHandle.setOnTouchListener { view, event ->
+            val frame = findViewById<android.view.View>(R.id.editorFrame)
+            val maxScroll = ((editor.layout?.height ?: 0) - editor.height).coerceAtLeast(1)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { draggingScrollHandle = true; true }
+                MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                    val range = (frame.height - view.height).coerceAtLeast(1)
+                    val location = IntArray(2)
+                    frame.getLocationOnScreen(location)
+                    val top = (event.rawY - location[1] - view.height / 2f).coerceIn(0f, range.toFloat())
+                    editor.scrollTo(0, ((top / range) * maxScroll).toInt())
+                    view.translationY = top
+                    if (event.actionMasked == MotionEvent.ACTION_UP) draggingScrollHandle = false
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> { draggingScrollHandle = false; true }
+                else -> true
             }
-            if (event.actionMasked == MotionEvent.ACTION_UP) editor.post { updateStatistics() }
+        }
+        editor.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus && internalKeyboard.visibility == android.view.View.VISIBLE) suppressSystemKeyboard()
+        }
+        editor.setOnTouchListener { _, event ->
+            if (internalKeyboard.visibility == android.view.View.VISIBLE) suppressSystemKeyboard()
+            if (event.actionMasked == MotionEvent.ACTION_UP) editor.post { updateStatistics(); updateLineNumbers() }
             if (deleteMode && event.action == MotionEvent.ACTION_UP) {
                 val textLayout = editor.layout
                 if (textLayout != null && editor.text.isNotEmpty()) {
-                    val y = (event.y + editor.scrollY - editor.totalPaddingTop).toInt()
-                        .coerceIn(0, textLayout.height.coerceAtLeast(0))
+                    val y = (event.y + editor.scrollY - editor.totalPaddingTop).toInt().coerceIn(0, textLayout.height.coerceAtLeast(0))
                     deleteLine(textLayout.getLineForVertical(y))
                 }
                 true
@@ -141,7 +159,41 @@ class MainActivity : Activity() {
         }
         updateStatistics()
         updateLineNumbers()
-        editor.setOnScrollChangeListener { _, _, scrollY, _, _ -> lineNumbers.scrollTo(0, scrollY) }
+    }
+
+    private fun suppressSystemKeyboard() {
+        try {
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+            imm.hideSoftInputFromWindow(editor.windowToken, 0)
+            editor.showSoftInputOnFocus = false
+        } catch (_: Exception) { }
+    }
+
+    private fun updateScrollHandle() {
+        if (!::editor.isInitialized || !::scrollHandle.isInitialized || draggingScrollHandle) return
+        val layout = editor.layout ?: return
+        val frame = findViewById<android.view.View>(R.id.editorFrame)
+        val content = layout.height.coerceAtLeast(1)
+        val viewport = editor.height.coerceAtLeast(1)
+        val track = frame.height.coerceAtLeast(1)
+        val thumb = (track.toFloat() * viewport / content).toInt().coerceIn((48 * resources.displayMetrics.density).toInt(), track)
+        val lp = scrollHandle.layoutParams
+        if (lp.height != thumb) { lp.height = thumb; scrollHandle.layoutParams = lp }
+        val maxScroll = (content - viewport).coerceAtLeast(1)
+        val top = ((track - thumb).toFloat() * editor.scrollY / maxScroll).coerceIn(0f, (track - thumb).toFloat())
+        scrollHandle.translationY = top
+        scrollHandle.visibility = if (content > viewport) android.view.View.VISIBLE else android.view.View.GONE
+    }
+
+    private fun updateLineNumbers() {
+        if (!::editor.isInitialized || !::lineNumbers.isInitialized) return
+        val count = editor.lineCount.coerceAtLeast(1)
+        lineNumbers.text = (1..count).joinToString("\n")
+        lineNumbers.textSize = editor.textSize / resources.displayMetrics.scaledDensity
+        lineNumbers.typeface = editor.typeface
+        lineNumbers.setLineSpacing(0f, 1f)
+        lineNumbers.scrollTo(0, editor.scrollY)
+        editor.post { updateScrollHandle() }
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -174,64 +226,42 @@ class MainActivity : Activity() {
     }
 
     private fun setupInternalKeyboard() {
-        val english = "QWERTYUIOPASDFGHJKLZXCVBNM"
-        val persian = listOf("ض","ص","ث","ق","ف","غ","ع","ه","خ","ح","ش","س","ی","ب","ل","ا","ت","ن","م","ظ","ط","ز","ر","ذ","د","پ")
-        english.forEachIndexed { index, ch ->
-            val id = resources.getIdentifier("key$ch", "id", packageName)
-            if (id != 0) findViewById<Button>(id)?.setOnClickListener {
-                val value = if (internalKeyboardPersian) persian.getOrNull(index) ?: "" else if (internalKeyboardShift) ch.toString() else ch.lowercase()
-                insertAtCursor(value)
-                if (internalKeyboardShift && !internalKeyboardPersian) setKeyboardShift(false)
+        editor.showSoftInputOnFocus = false
+        val latin = mapOf('Q' to "q", 'W' to "w", 'E' to "e", 'R' to "r", 'T' to "t", 'Y' to "y", 'U' to "u", 'I' to "i", 'O' to "o", 'P' to "p", 'A' to "a", 'S' to "s", 'D' to "d", 'F' to "f", 'G' to "g", 'H' to "h", 'J' to "j", 'K' to "k", 'L' to "l", 'Z' to "z", 'X' to "x", 'C' to "c", 'V' to "v", 'B' to "b", 'N' to "n", 'M' to "m")
+        val persian = listOf("ض","ص","ث","ق","ف","غ","ع","ه","خ","ح","ش","س","ی","ب","ل","ا","ت","ن","م","ظ","ط","ز","ر","ذ","د","ئ")
+        val keys = "QWERTYUIOPASDFGHJKLZXCVBNM"
+        fun bindLetters() {
+            keys.forEachIndexed { index, ch ->
+                val id = resources.getIdentifier("key$ch", "id", packageName)
+                val button = findViewById<Button>(id)
+                val value = if (persianKeyboard) persian[index] else latin[ch] ?: ch.toString().lowercase()
+                button.text = if (persianKeyboard) "$value $ch" else value
+                button.setOnClickListener { insertAtCursor(if (shifted) value.uppercase() else value) }
             }
         }
-        findViewById<Button>(R.id.keyShift).setOnClickListener { setKeyboardShift(!internalKeyboardShift) }
+        bindLetters()
+        findViewById<Button>(R.id.keyShift).setOnClickListener { shifted = !shifted; statusText.text = if (shifted) "Shift روشن" else "Shift خاموش" }
+        listOf(R.id.keyNum1,R.id.keyNum2,R.id.keyNum3,R.id.keyNum4,R.id.keyNum5,R.id.keyNum6,R.id.keyNum7,R.id.keyNum8,R.id.keyNum9,R.id.keyNum0).forEachIndexed { i, id ->
+            findViewById<Button>(id).setOnClickListener { insertAtCursor(listOf("۱","۲","۳","۴","۵","۶","۷","۸","۹","۰")[i]) }
+        }
+        listOf(R.id.keySym1,R.id.keySym2,R.id.keySym3,R.id.keySym4).forEachIndexed { i, id ->
+            findViewById<Button>(id).setOnClickListener { insertAtCursor(listOf("!","؟","@","#")[i]) }
+        }
         findViewById<Button>(R.id.keySpace).setOnClickListener { insertAtCursor(" ") }
-        findViewById<Button>(R.id.keySymbols).setOnClickListener { internalKeyboardPersian = !internalKeyboardPersian; refreshKeyboardLabels() }
-        val digits = listOf("۱","۲","۳","۴","۵","۶","۷","۸","۹","۰")
-        digits.forEachIndexed { i, digit ->
-            val id = resources.getIdentifier("keyNum${if (i == 9) 0 else i + 1}", "id", packageName)
-            findViewById<Button>(id)?.setOnClickListener { insertAtCursor(if (internalKeyboardPersian) digit else ((i + 1) % 10).toString()) }
-        }
-        listOf("!","@","#","\\$","%","&","*","(",")","-","_","+","=","؟","،","؛").forEachIndexed { index, symbol ->
-            val id = resources.getIdentifier("keyPunc${index + 1}", "id", packageName)
-            if (id != 0) findViewById<Button>(id)?.setOnClickListener { insertAtCursor(if (internalKeyboardPersian) listOf("!","@","#","٪","٫","&","*","(",")","-","_","+","=","؟","،","؛")[index] else symbol) }
-        }
+        findViewById<Button>(R.id.keyComma).setOnClickListener { insertAtCursor("،") }
+        findViewById<Button>(R.id.keyPeriod).setOnClickListener { insertAtCursor(".") }
         findViewById<Button>(R.id.keyBackspace).setOnClickListener {
             val a = editor.selectionStart.coerceAtLeast(0); val b = editor.selectionEnd.coerceAtLeast(0)
             if (a != b) editor.text.delete(minOf(a,b), maxOf(a,b)) else if (a > 0) editor.text.delete(a-1,a)
         }
         findViewById<Button>(R.id.keyEnter).setOnClickListener { insertAtCursor("\n") }
+        findViewById<Button>(R.id.shareButton).setOnClickListener { shareDocumentText() }
+        findViewById<Button>(R.id.calculatorButton).setOnClickListener { showCalculator() }
         findViewById<Button>(R.id.keySelect).setOnClickListener {
             val anchor = selectionAnchor
-            if (anchor == null) { selectionAnchor = editor.selectionStart.coerceAtLeast(0); statusText.text = "انتخاب: نقطه شروع ثبت شد؛ مکان‌نما را جابه‌جا و دوباره لمس کنید" }
-            else {
-                val end = editor.selectionEnd.coerceAtLeast(0)
-                editor.setSelection(anchor.coerceIn(0, editor.text.length), end.coerceIn(0, editor.text.length))
-                selectionAnchor = null; updateStatistics(); statusText.text = "بازه متن انتخاب شد"
-            }
+            if (anchor == null) { selectionAnchor = editor.selectionStart.coerceAtLeast(0); statusText.text = "نقطه شروع انتخاب ثبت شد" }
+            else { val e = editor.selectionEnd.coerceAtLeast(0); editor.setSelection(anchor.coerceIn(0, editor.text.length), e.coerceIn(0, editor.text.length)); selectionAnchor = null; updateStatistics() }
         }
-        refreshKeyboardLabels()
-    }
-
-    private fun setKeyboardShift(enabled: Boolean) { internalKeyboardShift = enabled; refreshKeyboardLabels() }
-
-    private fun refreshKeyboardLabels() {
-        findViewById<Button>(R.id.keyShift).text = if (internalKeyboardShift) "Shift روشن" else "Shift"
-        findViewById<Button>(R.id.keySymbols).text = if (internalKeyboardPersian) "EN" else "فا"
-        val persian = listOf("ض","ص","ث","ق","ف","غ","ع","ه","خ","ح","ش","س","ی","ب","ل","ا","ت","ن","م","ظ","ط","ز","ر","ذ","د","پ")
-        "QWERTYUIOPASDFGHJKLZXCVBNM".forEachIndexed { index, ch ->
-            val id = resources.getIdentifier("key$ch", "id", packageName)
-            if (id != 0) findViewById<Button>(id)?.text = if (internalKeyboardPersian) persian.getOrNull(index) ?: "" else if (internalKeyboardShift) ch.toString() else ch.lowercase()
-        }
-    }
-
-    private fun updateLineNumbers() {
-        if (!::lineNumbers.isInitialized || !::editor.isInitialized) return
-        val count = editor.text.toString().count { it == '\n' } + 1
-        lineNumbers.text = (1..count).joinToString("\n")
-        lineNumbers.textSize = editor.textSize / resources.displayMetrics.scaledDensity
-        lineNumbers.typeface = editor.typeface
-        lineNumbers.scrollTo(0, editor.scrollY)
     }
 
     private fun insertAtCursor(value: String) {
@@ -249,7 +279,7 @@ class MainActivity : Activity() {
         val selectedWords = selected.trim().split(Regex("\\s+")).count { it.isNotBlank() }
         val unselected = text.removeRange(minOf(a,b).coerceAtMost(text.length), maxOf(a,b).coerceAtMost(text.length))
         val unselectedWords = unselected.trim().split(Regex("\\s+")).count { it.isNotBlank() }
-        statsText.text = "کل: $words کلمه/${text.length} حرف | انتخاب: $selectedWords/${selected.length} | باقی: $unselectedWords/${unselected.length}"
+        statsText.text = "کل $words کلمه، ${text.length} حرف | انتخاب $selectedWords"
     }
 
     private fun shareDocumentText() {
@@ -342,10 +372,10 @@ class MainActivity : Activity() {
                         statusText.text = if (syntaxColorsEnabled) "Syntax colors enabled" else "Syntax colors disabled"
                     }
                     1 -> showFontDialog()
-                    2 -> { val show = !preferences.getBoolean("internal_keyboard", false); preferences.edit().putBoolean("internal_keyboard", show).apply(); internalKeyboard.visibility = if (show) android.view.View.VISIBLE else android.view.View.GONE; editor.showSoftInputOnFocus = !show }
+                    2 -> { val show = !preferences.getBoolean("internal_keyboard", true); preferences.edit().putBoolean("internal_keyboard", show).apply(); internalKeyboard.visibility = if (show) android.view.View.VISIBLE else android.view.View.GONE; if (show) suppressSystemKeyboard() }
                     3 -> showRowSizeSettings()
                     4 -> showCalculator()
-                    5 -> { preferences.edit().clear().apply(); syntaxColorsEnabled = true; applySavedEditorSettings(); internalKeyboard.visibility = android.view.View.GONE; editor.showSoftInputOnFocus = true; applySyntaxColors(); statusText.text = "Editor settings reset" }
+                    5 -> { preferences.edit().clear().apply(); syntaxColorsEnabled = true; applySavedEditorSettings(); internalKeyboard.visibility = android.view.View.GONE; applySyntaxColors(); statusText.text = "Editor settings reset" }
                 }
             }
             .setNegativeButton("Close", null)
@@ -398,12 +428,12 @@ class MainActivity : Activity() {
         // Apply broad token colors first and comments/strings last so inner words keep their token color.
         paint("\\b(class|object|fun|val|var|if|else|when|for|while|return|import|package|public|private|protected|static|void|int|float|double|boolean|new|const|let|function|def|from|as|try|catch|throw|true|false|null|None|async|await)\\b", Color.rgb(112, 72, 190), setOf(RegexOption.IGNORE_CASE))
         paint("\\b\\d+(?:\\.\\d+)?\\b", Color.rgb(25, 130, 150))
-        paint("(?i)\\b(proxy|پروکسی)\\b|(?:https?://)?[A-Za-z0-9.-]+:\\d{2,5}", Color.rgb(190, 65, 125))
-        paint("(?i)https?://[^\\s<>]+|www\\.[^\\s<>]+", Color.rgb(20, 115, 190))
-        paint("(?i)\\.(txt|kt|java|xml|json|html?|css|js|py|zip|pdf|mhtml|md|yaml|yml|gradle)\\b", Color.rgb(25, 145, 105))
-        paint("(?i)\\b(format|formats|قالب|قالبها|فرمت|فرمتها)\\b", Color.rgb(210, 120, 25))
         paint("</?[A-Za-z][^>]*>", Color.rgb(35, 135, 95))
         paint("\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'", Color.rgb(190, 90, 35))
+        paint("(?i)\\b(proxy|پروکسی)\\b", Color.rgb(220, 70, 70))
+        paint("(?i)https?://[^\\s<>\"]+", Color.rgb(20, 125, 190))
+        paint("(?i)\\.(txt|pdf|zip|apk|html?|xml|json|kt|java|py|js|css|mhtml|md)\\b", Color.rgb(135, 90, 185))
+        paint("(?i)\\b(format|فرمت|قالب|template)\\b", Color.rgb(20, 145, 105))
         paint("(?m)//.*$|(?s)/\\*.*?\\*/|(?m)^\\s*#.*$", Color.rgb(110, 125, 110))
         paint("(?m)^\\s*#{1,6}.*$", Color.rgb(30, 105, 170))
     }

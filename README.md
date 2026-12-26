@@ -1,26 +1,34 @@
 # BTE — Android Text Editor
 
-Version: **1.7** (internal keyboard, line-number gutter and editor navigation refinements).
+**Project version:** 1.7  
+**Android application ID:** `com.bte.editor`
 
-## Changes in 1.7
-- Added an in-app Persian/English keyboard with a language toggle, Shift, Space, Backspace, Enter, selection key, and a dedicated numeric row.
-- Disabled the Android system soft keyboard when the in-app keyboard is used, so tapping the editor does not summon the device keyboard.
-- Added visible labels to the keyboard's functional keys.
-- Moved Share and Calculator from the top bar into the two bottom action rows; all bottom actions use equal-width buttons.
-- Combined the filename and text statistics into one two-part top strip, 20dp high, with 17sp text.
-- Restored a dedicated left line-number gutter, synchronized vertically with the editor. Numbers that are part of the document content are intentionally not rewritten or deleted.
-- Added distinct syntax colors for proxy labels/addresses, URLs, file extensions and format terms.
-- Added touch dragging in the editor's right-edge scrollbar zone as a fallback for scrolling by thumb.
+## Project structure
 
-## Retained features
-- Project tree and editable ZIP text entries.
-- White editor, orange caret, syntax coloring, Undo/Redo, Find/Replace, Go to line, Delete Line, Share, calculator and settings.
+- `settings.gradle.kts` — Gradle project settings and module registration.
+- `build.gradle.kts` — Android and Kotlin plugin versions.
+- `gradle.properties` — Gradle and AndroidX settings.
+- `app/build.gradle.kts` — application ID, SDK levels, version and JVM target.
+- `app/src/main/AndroidManifest.xml` — application and activity declarations.
+- `app/src/main/java/com/bte/editor/MainActivity.kt` — application source.
+- `app/src/main/res/` — layouts, styles, drawables and launcher icons.
+- `.github/workflows/android.yml` — GitHub Actions debug APK build.
 
-## Verification status
-- Source and resource files were updated and XML parsing is checked.
-- Android Gradle build, APK generation and physical-device testing have not been run in this environment. In particular, Persian key placement, line-number alignment on wrapped lines, and scrollbar dragging require on-device verification.
-- The line-number gutter counts logical text lines; visual alignment can differ for wrapped long lines.
-- Android system keyboard suppression is applied to the main editor. Dialog text fields may still use the system keyboard by design.
+## Version 1.7 source notes
+
+This archive is the current project source supplied for cleanup. It contains no previous-version project copies, backup ZIPs, APKs, build outputs, IDE caches or temporary files. The Gradle project root is the ZIP root; there is no extra wrapper folder.
+
+The source includes the 1.7 editor UI/input changes described in the project source, including the internal Persian/Latin keyboard layout, number/symbol keys, Shift and Space controls, split information/statistics header, line-number gutter, scroll-handle view and syntax-coloring hooks. Presence in source is not proof of runtime correctness.
 
 ## Build
-Open the project root in Android Studio with JDK 17, Android Gradle Plugin 8.6.1, Gradle 8.7 and compile SDK 35. GitHub Actions builds on branch pushes and manual `workflow_dispatch`.
+
+Open the extracted `BTE` project root in Android Studio. Use JDK 17, Android Gradle Plugin 8.6.1, Gradle 8.7 and Android SDK 35. The GitHub Actions workflow can build a debug APK on any branch push or by manual `workflow_dispatch`.
+
+## Verification status
+
+- ZIP layout and required Gradle/Android source files: checked.
+- XML resource parsing: checked during the prior source preparation.
+- Gradle build/APK generation: not run in this environment.
+- Emulator/physical-device tests: not run.
+
+Do not treat the source as a device-verified release until a successful build and device tests have been completed.

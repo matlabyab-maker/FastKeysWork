@@ -1,4 +1,4 @@
-# FastKeysWork
+﻿# FastKeysWork
 
 نسخه پایه اولیه کیبورد فارسی و انگلیسی اندروید (IME).
 

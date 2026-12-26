@@ -1809,31 +1809,28 @@ class FastKeysImeService : InputMethodService() {
         .lowercase()
 
     /**
-     * Read the six independent bundled suggestion repositories from the project-root
-     * suggestions/ directory (registered as the Android main assets source set).
-     * The former single-file repository has been removed; duplicate detection remains global.
+     * Read the single root-level suggestion repository.
+     * Sections ROW1/ROW2/ROW3 feed the fixed on-screen rows; ALL feeds the master list.
      */
-    private fun readBundledAdditionalSuggestionItems(): List<String> {
-        val repositoryFiles = listOf(
-            "FastKeysWork_Suggestion_Repository_01.txt",
-            "FastKeysWork_Suggestion_Repository_02.txt",
-            "FastKeysWork_Suggestion_Repository_03.txt",
-            "FastKeysWork_Suggestion_Repository_04.txt",
-            "FastKeysWork_Suggestion_Repository_05.txt",
-            "FastKeysWork_Suggestion_Repository_06.txt"
-        )
-        return repositoryFiles.flatMap { fileName ->
-            try {
-                assets.open(fileName).bufferedReader(Charsets.UTF_8).useLines { lines ->
-                    lines.map { it.trim() }
-                        .filter { it.isNotEmpty() && !it.startsWith("#") }
-                        .toList()
-                }
-            } catch (_: Exception) {
-                emptyList()
+    private fun readSuggestionSection(section: String): List<String> {
+        return try {
+            assets.open("FastKeysWork_Suggested_Texts.txt").bufferedReader(Charsets.UTF_8).useLines { lines ->
+                var active = false
+                lines.map { it.trim() }.filter { line ->
+                    when {
+                        line.startsWith("#SECTION:") -> {
+                            active = line.substringAfter("#SECTION:").trim().equals(section, ignoreCase = true)
+                            false
+                        }
+                        !active || line.isEmpty() || line.startsWith("#") -> false
+                        else -> true
+                    }
+                }.toList().distinctBy { suggestionDedupKey(it) }
             }
-        }.distinctBy { suggestionDedupKey(it) }
+        } catch (_: Exception) { emptyList() }
     }
+
+    private fun readBundledAdditionalSuggestionItems(): List<String> = readSuggestionSection("ALL")
 
     /** Only the entries newly appended by the migration are distributed among the three rows. */
     private fun appendedSuggestionItems(): List<String> = try {
@@ -1843,34 +1840,11 @@ class FastKeysImeService : InputMethodService() {
             .distinctBy { suggestionDedupKey(it) }
     } catch (_: Exception) { emptyList() }
 
-    private fun vocabularyRowSuggestionItems(): List<String> = (listOf(
-        // Original third-row suggestions, followed by the latest user-requested additions.
-        "پروژه", "تذکر :", "[قطعی]", "پیشنهاد", "«»", "تغییر", "پوشه", "آیا",
-        "کدخواهی", "افزایش بده", "کاهش بده", "حذفش کن", "()", "من فکر می کنم",
-        "توضیح بده", "کوچکترین", "اینجوری", "بزرگترین", "ترتیب", "چیدمان"
-    ) + listOf(
-        "جوابت نیامد", "توضیح لازم نیست", "بفرست", "هرگز", "بررسی", "برای", "برابر", "یکدیگر", "باهم", "پایین", "بالا", "ازهم", "جدا", "جابجا", "لیست بیار", "جدول بیار", "شما", "تو", "من", "جای", "زیر", "روی", "برایش", "شان", "هایشان", "؟", "بپرداز", "تکمیل", "ناتمام", "آخرین", "اولین", "وسط", "بین", "شکست", "غلط", "خطاها", "خطا داد", "خطا", "نباشد", "قرار نده", "باشد", "باشند", "هست", "هستند", "نیستند", "نگذار", "جایگزین", "همانند", "همتراز", "پنهان", "پیدا", "گفتگو", "بگیر", "نگیر", "ساده", "پیچیده"
-    )).distinct()
+    private fun vocabularyRowSuggestionItems(): List<String> = readSuggestionSection("ROW3")
 
-    private fun bottomRowSuggestionItems(): List<String> = listOf(
-        "پاسخ Cloudflare :", "پاسخ کدنویس Chat 4", "لطفاً درستش کن", "خطاهای این ورژن :",
-        "توضیح و کدخواهی کن", "قرار بده", "انجام بده", "ابزارت درست شد ؟", "کار بعدی را شروع کنید",
-        "نتیجهٔ اجرای دستور را بفرست", "متن کامل خطا را نمایش بده", "علت اصلی مشکل را پیدا کن",
-        "فقط بخش معیوب را اصلاح کن", "نسخهٔ کامل فایل را جایگزین کن", "تنظیمات Worker را بررسی کن",
-        "کد index.js را اصلاح کن", "پاسخ API را کنترل کن", "درخواست POST را آزمایش کن",
-        "خطای Deploy را گزارش بده", "بدون تغییر بخش‌های دیگر اصلاح کن"
-    )
+    private fun bottomRowSuggestionItems(): List<String> = readSuggestionSection("ROW2")
 
-    private fun leftPrioritySuggestionItems(): List<String> = listOf(
-        "پروژه این ساختار را بیار برای دانلود", "ادامه این پروژه اگر ممکنه لطفاً 🦾🌹",
-        "موارد تازه برای پیگیری در این پروژه :", "این تغییرات وارد این پروژه شوند",
-        "این پروژه را از همین‌جا ادامه بده", "نسخهٔ کامل پروژه را آماده کن", "ساختار پوشه‌ها را حفظ کن",
-        "فایل‌های اصلی پروژه را تغییر نده", "همهٔ تغییرات را در سورس اعمال کن", "نسخهٔ نهایی را یکپارچه کن",
-        "فهرست فایل‌های تغییرکرده را بده", "گزارش تغییرات را هم بساز", "فایل‌های لازم را داخل ZIP قرار بده",
-        "پوشهٔ اضافی در ZIP نساز", "نام پروژه و فایل ZIP یکی باشد", "نسخهٔ قبلی را نگه دار",
-        "این مورد را به فهرست نیازمندی‌ها اضافه کن", "موارد انجام‌شده را مشخص کن",
-        "موارد باقی‌مانده را جدا بنویس", "پیش از تحویل، ساختار ZIP را بررسی کن"
-    )
+    private fun leftPrioritySuggestionItems(): List<String> = readSuggestionSection("ROW1")
 
     private fun prioritySuggestionItems(): List<String> = leftPrioritySuggestionItems() + listOf(
         "پاسخ Cloudflare :",

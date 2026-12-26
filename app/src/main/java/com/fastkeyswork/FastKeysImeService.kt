@@ -263,7 +263,7 @@ class FastKeysImeService : InputMethodService() {
             root.addView(r)
         }
 
-        // Compact suggestion area: three fixed rows plus one contextual repository row.
+        // Compact suggestion area: only the three fixed rows are displayed.
         suggestionHighlightViews.clear()
         suggestionMatchStates.clear()
         lastSuggestionPrefix = ""
@@ -275,13 +275,13 @@ class FastKeysImeService : InputMethodService() {
         val suggestionBg = prefs().getInt("appearance_suggestions_bg", Color.WHITE)
         // Requested fixed deep-navy text for every suggestion chip.
         val suggestionText = Color.rgb(8, 24, 76)
-        // The first three suggestion rows share one height; the fourth is 5dp taller.
+        // All three fixed suggestion rows share one height.
         val suggestionBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(suggestionBg)
         }
-        // The fourth contextual suggestion row is intentionally 5dp taller than the first three.
-        val suggestionRows = listOf(row(), row(), row(), row()).onEach {
+        // Only the three fixed suggestion rows are created.
+        val suggestionRows = listOf(row(), row(), row()).onEach {
             it.layoutDirection = View.LAYOUT_DIRECTION_LTR
             it.gravity = Gravity.START or Gravity.CENTER_VERTICAL
             it.isFocusable = false
@@ -290,7 +290,7 @@ class FastKeysImeService : InputMethodService() {
         val suggestionScrolls = mutableListOf<HorizontalScrollView>()
         suggestionScrollViews = suggestionScrolls
 
-        // Force all four suggestion strips to their physical left edge.
+        // Force all fixed suggestion strips to their physical left edge.
         // Re-apply after commit/layout because IME selection callbacks can trigger
         // child focus/scroll adjustments after a chip has been tapped.
         fun resetAllSuggestionRowsToStart() {
@@ -339,7 +339,7 @@ class FastKeysImeService : InputMethodService() {
             gravity = Gravity.CENTER
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 17f)
             setTextColor(Color.rgb(35, 65, 115))
-            contentDescription = "تغییر اندازه متن و ارتفاع چهار ردیف پیشنهاد"
+            contentDescription = "تغییر اندازه متن و ارتفاع سه ردیف ثابت پیشنهاد"
             isClickable = true
             isFocusable = true
             background = GradientDrawable().apply {
@@ -370,9 +370,9 @@ class FastKeysImeService : InputMethodService() {
                     val scalePercent = (progress.coerceIn(0, 100) + 50).coerceIn(50, 150)
                     val scaleFactor = scalePercent / 100f
                     val heightDp = (25f * scaleFactor).toInt().coerceIn(13, 38)
-                    valueLabel.text = "سه ردیف اول: ${heightDp}dp  •  ردیف چهارم: ${heightDp + 5}dp"
+                    valueLabel.text = "ارتفاع هر سه ردیف ثابت: ${heightDp}dp"
                     suggestionScrolls.forEachIndexed { index, scroll ->
-                        val rowHeightDp = heightDp + if (index == 3) 5 else 0
+                        val rowHeightDp = heightDp
                         scroll.layoutParams = scroll.layoutParams.apply { height = dp(rowHeightDp.toFloat()) }
                     }
                     firstSuggestionLine.layoutParams = firstSuggestionLine.layoutParams.apply {
@@ -424,7 +424,7 @@ class FastKeysImeService : InputMethodService() {
                 addView(contentRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
             }
             suggestionScrolls.add(scroll)
-            val rowHeightDp = initialSuggestionRowHeight + if (index == 3) 5 else 0
+            val rowHeightDp = initialSuggestionRowHeight
             val rowParams = LinearLayout.LayoutParams(
                 if (index == 0) 0 else ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(rowHeightDp.toFloat())
@@ -439,12 +439,11 @@ class FastKeysImeService : InputMethodService() {
         suggestionBox.addView(firstSuggestionLine, 0, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(initialSuggestionRowHeight.toFloat())))
         val suggestionFontSize = prefs().getInt("suggestionTextSize", 12).toFloat().coerceIn(8f, 14f)
-        // The first three rows remain fixed and unchanged. The fourth row is populated
-        // dynamically from the complete on-device suggestion repository while typing.
+        // All three rows are populated only from the approved fixed-text sections.
         val suggestionRowsOrdered = listOf(
-            leftPrioritySuggestionItems().take(10),
-            bottomRowSuggestionItems().take(10),
-            vocabularyRowSuggestionItems().take(20)
+            leftPrioritySuggestionItems(),
+            bottomRowSuggestionItems(),
+            vocabularyRowSuggestionItems()
         )
         suggestionRowsOrdered.forEachIndexed { rowIndex, items ->
             items.forEachIndexed { suggestionIndex, item ->
@@ -515,183 +514,13 @@ class FastKeysImeService : InputMethodService() {
                     // Final pass after selection/cursor callbacks have settled.
                     handler.postDelayed({ resetAllSuggestionRowsToStart() }, 260L)
                 }
-                setOnLongClickListener {
-                    val updated = readSuggestionItems().toMutableList()
-                    updated.remove(item); saveSuggestionItems(updated)
-                    refreshKeyboard(); true
-                }
             }
             suggestionRows[rowIndex].addView(chip, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT
             ))
             }
         }
-        dynamicSuggestionRow = suggestionRows[3]
-        dynamicSuggestionScroll = suggestionScrolls[3]
-        refreshDynamicSuggestionRow(currentTypedSuggestionPrefix())
-
-        val addSuggestion = TextView(this).apply {
-            text = "＋"
-            gravity = Gravity.CENTER
-            this.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 24f)
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(navy)
-            isClickable = true
-            isFocusable = true
-            minWidth = dp(40f)
-            contentDescription = "افزودن عبارت پیشنهادی؛ لمس برای نوشتن واژه جدید"
-            background = android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(Color.LTGRAY),
-                GradientDrawable().apply {
-                    setColor(suggestionBg)
-                    cornerRadius = dp(5f).toFloat()
-                }, null
-            )
-            setOnClickListener {
-                val itemsNow = readSuggestionItems()
-                val panel = LinearLayout(this@FastKeysImeService).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(16f), dp(10f), dp(16f), dp(6f))
-                }
-                fun field(hintText: String): android.widget.EditText {
-                    return android.widget.EditText(this@FastKeysImeService).apply {
-                        hint = hintText
-                        setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
-                        setSingleLine(true)
-                        setPadding(dp(8f), dp(5f), dp(8f), dp(5f))
-                    }.also {
-                        panel.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f)).apply {
-                            bottomMargin = dp(5f)
-                        })
-                    }
-                }
-                val rowField = field("شماره ردیف (۱ تا ۳)")
-                val orderField = field("شماره ترتیب از چپ (۱، ۲، ۳، ...)")
-                val oldTextField = field("متن موجود / متن یکتا برای ویرایش یا حذف")
-                val newTextField = field("متن جدید یا متن پیشنهادی")
-                val operation = android.widget.Spinner(this@FastKeysImeService).apply {
-                    adapter = android.widget.ArrayAdapter(
-                        this@FastKeysImeService,
-                        android.R.layout.simple_spinner_dropdown_item,
-                        listOf("افزودن متن", "ویرایش متن موجود", "جایگزینی متن", "حذف متن انتخابی")
-                    )
-                }
-                panel.addView(operation, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46f)))
-                val hint = TextView(this@FastKeysImeService).apply {
-                    text = "برای ویرایش یا حذف، متن موجود را دقیق و یکتا وارد کنید. شماره ردیف و ترتیب، محل نمایش متن را مشخص می‌کند."
-                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
-                    setTextColor(Color.DKGRAY)
-                    gravity = Gravity.RIGHT
-                }
-                panel.addView(hint, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58f)))
-                android.app.AlertDialog.Builder(this@FastKeysImeService)
-                    .setTitle("مدیریت متن‌های پیشنهادی")
-                    .setView(panel)
-                    .setNegativeButton("انصراف", null)
-                    .setPositiveButton("اعمال") { _, _ ->
-                        val rowNo = rowField.text.toString().trim().toIntOrNull()
-                        val orderNo = orderField.text.toString().trim().toIntOrNull()
-                        val oldValue = oldTextField.text.toString().trim()
-                        val newValue = newTextField.text.toString().trim()
-                        val values = itemsNow.toMutableList()
-                        val positions = try {
-                            org.json.JSONObject(prefs().getString("suggestionCustomPositions", "{}") ?: "{}")
-                        } catch (_: Exception) { org.json.JSONObject() }
-                        when (operation.selectedItemPosition) {
-                            0 -> {
-                                if (newValue.isBlank()) {
-                                    Toast.makeText(this@FastKeysImeService, "متن جدید را وارد کنید", Toast.LENGTH_SHORT).show()
-                                    return@setPositiveButton
-                                }
-                                if (newValue in values) {
-                                    Toast.makeText(this@FastKeysImeService, "این متن از قبل وجود دارد؛ مورد تکراری ساخته نشد", Toast.LENGTH_SHORT).show()
-                                    return@setPositiveButton
-                                }
-                                values.add(newValue)
-                                if (rowNo != null && orderNo != null) positions.put(newValue, org.json.JSONArray().put(rowNo.coerceIn(1,3)-1).put(orderNo.coerceAtLeast(1)-1))
-                            }
-                            1, 2 -> {
-                                val index = values.indexOf(oldValue)
-                                if (oldValue.isBlank() || index < 0 || newValue.isBlank()) {
-                                    Toast.makeText(this@FastKeysImeService, "متن موجود و متن جدید را دقیق وارد کنید", Toast.LENGTH_SHORT).show()
-                                    return@setPositiveButton
-                                }
-                                if (newValue != oldValue && newValue in values) {
-                                    Toast.makeText(this@FastKeysImeService, "متن جایگزین تکراری است", Toast.LENGTH_SHORT).show()
-                                    return@setPositiveButton
-                                }
-                                values[index] = newValue
-                                val oldPosition = positions.optJSONArray(oldValue)
-                                positions.remove(oldValue)
-                                if (rowNo != null && orderNo != null) positions.put(newValue, org.json.JSONArray().put(rowNo.coerceIn(1,3)-1).put(orderNo.coerceAtLeast(1)-1))
-                                else if (oldPosition != null) positions.put(newValue, oldPosition)
-                            }
-                            3 -> {
-                                if (oldValue.isBlank() || !values.remove(oldValue)) {
-                                    Toast.makeText(this@FastKeysImeService, "متن یکتای موردنظر پیدا نشد", Toast.LENGTH_SHORT).show()
-                                    return@setPositiveButton
-                                }
-                                positions.remove(oldValue)
-                            }
-                        }
-                        saveSuggestionItems(values.distinct())
-                        prefs().edit().putString("suggestionCustomPositions", positions.toString()).apply()
-                        addSuggestionMode = false
-                        Toast.makeText(this@FastKeysImeService, "فهرست متن‌های پیشنهادی به‌روزرسانی شد", Toast.LENGTH_SHORT).show()
-                        refreshKeyboard()
-                    }
-                    .show()
-            }
-        }
-        // Keep the add control at the visible start of the second row, not after
-        // the long horizontally-scrolling list where it could remain off-screen.
-        suggestionRows[1].addView(addSuggestion, 0, LinearLayout.LayoutParams(dp(40f), ViewGroup.LayoutParams.MATCH_PARENT))
-        if (addSuggestionMode) {
-            val editorPanel = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(8f), dp(5f), dp(8f), dp(5f))
-                background = GradientDrawable().apply {
-                    setColor(Color.WHITE)
-                    cornerRadius = dp(8f).toFloat()
-                    setStroke(dp(1f), Color.rgb(120, 157, 151))
-                }
-            }
-            val draftView = TextView(this).apply {
-                text = if (suggestionDraft.isEmpty()) "با کلیدهای کیبورد واژه یا عبارت را وارد کنید…" else suggestionDraft.toString()
-                setTextColor(if (suggestionDraft.isEmpty()) Color.GRAY else navy)
-                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f)
-                gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
-                textDirection = View.TEXT_DIRECTION_RTL
-                maxLines = 2
-                setPadding(dp(5f), 0, dp(5f), dp(4f))
-            }
-            editorPanel.addView(draftView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38f)))
-            val editorActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            val cancelDraft = Button(this).apply {
-                text = "انصراف"; isAllCaps = false; setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f); setTextColor(navy)
-                background = GradientDrawable().apply { setColor(Color.rgb(239,241,244)); cornerRadius = dp(6f).toFloat() }
-                setOnClickListener { addSuggestionMode = false; suggestionDraft.clear(); refreshKeyboard() }
-            }
-            val saveDraft = Button(this).apply {
-                text = "ذخیره"; isAllCaps = false; setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f); setTextColor(navy)
-                background = GradientDrawable().apply { setColor(Color.rgb(255,226,139)); cornerRadius = dp(6f).toFloat() }
-                setOnClickListener {
-                    val value = suggestionDraft.toString().trim()
-                    if (value.isNotEmpty()) {
-                        val items = readSuggestionItems().toMutableList()
-                        if (value !in items) {
-                            items.add(value); saveSuggestionItems(items)
-                            Toast.makeText(this@FastKeysImeService, "عبارت پیشنهادی ذخیره شد", Toast.LENGTH_SHORT).show()
-                        } else Toast.makeText(this@FastKeysImeService, "این عبارت قبلاً ذخیره شده است", Toast.LENGTH_SHORT).show()
-                        addSuggestionMode = false; suggestionDraft.clear(); refreshKeyboard()
-                    } else Toast.makeText(this@FastKeysImeService, "ابتدا با کلیدهای کیبورد چیزی بنویسید", Toast.LENGTH_SHORT).show()
-                }
-            }
-            editorActions.addView(cancelDraft, LinearLayout.LayoutParams(0, dp(38f), 1f).apply { marginEnd = dp(5f) })
-            editorActions.addView(saveDraft, LinearLayout.LayoutParams(0, dp(38f), 1f).apply { marginStart = dp(5f) })
-            editorPanel.addView(editorActions)
-            root.addView(editorPanel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        } else if (prefs().getBoolean("showSuggestionBar", true)) root.addView(suggestionBox)
+        if (prefs().getBoolean("showSuggestionBar", true)) root.addView(suggestionBox)
 
         val tools = row()
         listOf("←", "→", "↑", "↓").forEach { arrow ->
@@ -1465,258 +1294,20 @@ class FastKeysImeService : InputMethodService() {
     }
 
     private fun readSuggestionItems(): List<String> {
-        val preferences = prefs()
-        if (!preferences.getBoolean("suggestionDefaultsMerged_v1", false)) {
-            val existing = try {
-                val oldArray = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
-                (0 until oldArray.length()).mapNotNull {
-                    oldArray.optString(it).takeIf { value -> value.isNotBlank() }
-                }
-            } catch (_: Exception) { emptyList() }
-            saveSuggestionItems((defaultSuggestionItems() + existing).distinct())
-            preferences.edit().putBoolean("suggestionDefaultsMerged_v1", true).apply()
-        }
-
-        // Merge the six prioritized phrases for existing installations without duplicating them.
-        if (!preferences.getBoolean("suggestionLeftPriorityV2Merged", false)) {
-            val current = try {
-                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
-                (0 until array.length()).mapNotNull { array.optString(it).takeIf { value -> value.isNotBlank() } }
-            } catch (_: Exception) { emptyList() }
-            val updated = current.map {
-                if (it == "**") "از روش ** برای فایل .yml در پوشه workflows استفاده کن" else it
-            }
-            saveSuggestionItems((updated + leftPrioritySuggestionItems()).distinct())
-            preferences.edit().putBoolean("suggestionLeftPriorityV2Merged", true).apply()
-        }
-
-        // Merge the five newly requested phrases into the first suggestion row for existing installations.
-        if (!preferences.getBoolean("suggestionLeftPriorityV3Merged", false)) {
-            val current = try {
-                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
-                (0 until array.length()).mapNotNull { array.optString(it).takeIf { value -> value.isNotBlank() } }
-            } catch (_: Exception) { emptyList() }
-            saveSuggestionItems((current + leftPrioritySuggestionItems()).distinct())
-            preferences.edit().putBoolean("suggestionLeftPriorityV3Merged", true).apply()
-        }
-
-        // Remove the duplicate unpunctuated phrase; keep the prioritized version with its colon.
-        if (!preferences.getBoolean("suggestionDuplicatePhraseRemoved_v1", false)) {
-            val current = try {
-                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
-                (0 until array.length()).mapNotNull { array.optString(it).takeIf { value -> value.isNotBlank() } }
-            } catch (_: Exception) { emptyList() }
-            saveSuggestionItems((current.filterNot { it == "حالا بیا این کار را انجام بده :" || it == "حالا بیا این کار را انجام بده" } + "حالا این کار را انجام بده :").distinct())
-            preferences.edit().putBoolean("suggestionDuplicatePhraseRemoved_v1", true).apply()
-        }
-
-        // Add the paired Persian quotation marks beside "آیا" for existing installs.
-        if (!preferences.getBoolean("suggestionQuoteMarksV1Merged", false)) {
-            val current = try {
-                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
-                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
-            } catch (_: Exception) { emptyList() }
-            val updated = current.filterNot { it == "«»" }.toMutableList()
-            val questionIndex = updated.indexOf("آیا")
-            if (questionIndex >= 0) updated.add(questionIndex + 1, "«»") else updated.add("«»")
-            saveSuggestionItems(updated)
-            preferences.edit().putBoolean("suggestionQuoteMarksV1Merged", true).apply()
-        }
-
-        // Add the paired parentheses beside «» on existing installations.
-        if (!preferences.getBoolean("suggestionParenthesesPairV1Merged", false)) {
-            val current = try {
-                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
-                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
-            } catch (_: Exception) { emptyList() }
-            saveSuggestionItems((current.filterNot { it == "()" } + listOf("()")).distinct())
-            preferences.edit().putBoolean("suggestionParenthesesPairV1Merged", true).apply()
-        }
-
-        // Add the requested lower-row phrases once, while allowing later manual removal.
-        if (!preferences.getBoolean("suggestionBottomRowV1Merged", false)) {
-            val current = try {
-                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
-                (0 until array.length()).mapNotNull { array.optString(it).takeIf { value -> value.isNotBlank() } }
-            } catch (_: Exception) { emptyList() }
-            saveSuggestionItems((current + bottomRowSuggestionItems()).distinct())
-            preferences.edit().putBoolean("suggestionBottomRowV1Merged", true).apply()
-        }
-
-        // Add the two newly requested suggestions to existing installations once.
-        if (!preferences.getBoolean("suggestionPlacementV2Merged", false)) {
-            val current = try {
-                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
-                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
-            } catch (_: Exception) { emptyList() }
-            saveSuggestionItems((current + listOf("آیا", "قرار بده")).distinct())
-            preferences.edit().putBoolean("suggestionPlacementV2Merged", true).apply()
-        }
-
-        // Add the requested distinct vocabulary to a dedicated third row on existing installs.
-        if (!preferences.getBoolean("suggestionVocabularyRowV1Merged", false)) {
-            val current = try {
-                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
-                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
-            } catch (_: Exception) { emptyList() }
-            saveSuggestionItems((current + vocabularyRowSuggestionItems()).distinct())
-            preferences.edit().putBoolean("suggestionVocabularyRowV1Merged", true).apply()
-        }
-
-        // Add the newly requested third-row terms once on existing installations.
-        if (!preferences.getBoolean("suggestionVocabularyRowV2Merged", false)) {
-            val current = try {
-                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
-                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
-            } catch (_: Exception) { emptyList() }
-            saveSuggestionItems((current + vocabularyRowSuggestionItems()).distinct())
-            preferences.edit().putBoolean("suggestionVocabularyRowV2Merged", true).apply()
-        }
-
-        // Add the newly requested second-row phrase to existing installations.
-        if (!preferences.getBoolean("suggestionErrorVersionRow2V1Merged", false)) {
-            val current = try {
-                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
-                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
-            } catch (_: Exception) { emptyList() }
-            saveSuggestionItems((current + bottomRowSuggestionItems()).distinct())
-            preferences.edit().putBoolean("suggestionErrorVersionRow2V1Merged", true).apply()
-        }
-
-        // Add the newly requested first-row phrase to existing installations.
-        if (!preferences.getBoolean("suggestionProjectChangesPhraseV1Merged", false)) {
-            val current = try {
-                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
-                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
-            } catch (_: Exception) { emptyList() }
-            saveSuggestionItems((current + "این تغییرات وارد این پروژه شوند").distinct())
-            preferences.edit().putBoolean("suggestionProjectChangesPhraseV1Merged", true).apply()
-        }
-
-        // Add the requested phrase at position five from the left in suggestion row two.
-        if (!preferences.getBoolean("suggestionExplainAndAskCodeRow2V1Merged", false)) {
-            val current = try {
-                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
-                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
-            } catch (_: Exception) { emptyList() }
-            saveSuggestionItems((current + "توضیح و کدخواهی کن").distinct())
-            preferences.edit().putBoolean("suggestionExplainAndAskCodeRow2V1Merged", true).apply()
-        }
-
-        // Add the two requested phrases to fixed positions 9 and 10 of the third suggestion row.
-        if (!preferences.getBoolean("suggestionIncreaseDecreaseRow3V1Merged", false)) {
-            val current = try {
-                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
-                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
-            } catch (_: Exception) { emptyList() }
-            saveSuggestionItems((current + listOf("افزایش بده", "کاهش بده")).distinct())
-            preferences.edit().putBoolean("suggestionIncreaseDecreaseRow3V1Merged", true).apply()
-        }
-
-        // Add the requested delete phrase to the third suggestion row on existing installations.
-        if (!preferences.getBoolean("suggestionDeletePhraseRow3V1Merged", false)) {
-            val current = try {
-                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
-                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
-            } catch (_: Exception) { emptyList() }
-            saveSuggestionItems((current + "حذفش کن").distinct())
-            preferences.edit().putBoolean("suggestionDeletePhraseRow3V1Merged", true).apply()
-        }
-
-        // Apply the requested suggestion wording and row placement to existing installations.
-        if (!preferences.getBoolean("suggestionRowsV3Merged", false)) {
-            val current = try {
-                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
-                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
-            } catch (_: Exception) { emptyList() }
-            val updated = current.filterNot {
-                it == "حالا بیا این کار را انجام بده :" ||
-                it == "حالا بیا این کار را انجام بده" ||
-                it == "حالا این کار را انجام بده"
-            }.toMutableList()
-            updated.addAll(listOf("حالا این کار را انجام بده :", "موارد تازه برای پیگیری در این پروژه :"))
-            updated.addAll(bottomRowSuggestionItems())
-            updated.addAll(vocabularyRowSuggestionItems())
-            saveSuggestionItems(updated.distinct())
-            preferences.edit().putBoolean("suggestionRowsV3Merged", true).apply()
-        }
-
-        // Apply the latest requested row placements and remove duplicate suggestion entries.
-        if (!preferences.getBoolean("suggestionLayoutV4Merged", false)) {
-            val current = try {
-                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
-                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
-            } catch (_: Exception) { emptyList() }
-            val updated = (current + listOf("ابزارت درست شد ؟", "من فکر می کنم", "«»", "()"))
-                .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-            saveSuggestionItems(updated)
-            preferences.edit().putBoolean("suggestionLayoutV4Merged", true).apply()
-        }
-
-        // Append both delivered Persian word lists once, preserving every existing entry.
-        // New entries are remembered separately so they can be appended after the existing
-        // contents of the three suggestion rows without reordering the old suggestions.
-        if (!preferences.getBoolean("suggestionAllWordListsV1Merged", false)) {
-            val current = readExternalSuggestionFile() ?: try {
-                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
-                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotEmpty() } }
-            } catch (_: Exception) { emptyList() }
-            val seenKeys = current.map { suggestionDedupKey(it) }.toMutableSet()
-            val additions = readBundledAdditionalSuggestionItems().filter { seenKeys.add(suggestionDedupKey(it)) }
-            val merged = (current + additions).distinctBy { suggestionDedupKey(it) }
-            saveSuggestionItems(merged)
-            val appendedJson = org.json.JSONArray()
-            additions.forEach { appendedJson.put(it) }
-            preferences.edit()
-                .putString("suggestionAppendedWordsV1Json", appendedJson.toString())
-                .putBoolean("suggestionAllWordListsV1Merged", true)
-                .apply()
-        }
-
-        // Preserve every existing/custom/learned suggestion in the master repository.
-        // Older builds used to discard items outside the fixed three rows; do not repeat
-        // that destructive cleanup. Fixed rows are now views over a subset of this store.
-        if (!preferences.getBoolean("suggestionMasterRepositoryV2", false)) {
-            val existing = try {
-                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
-                (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { it.isNotEmpty() } }
-            } catch (_: Exception) { emptyList() }
-            val bundled = readBundledAdditionalSuggestionItems()
-            val preserved = (existing + bundled + leftPrioritySuggestionItems() + bottomRowSuggestionItems() + vocabularyRowSuggestionItems())
-                .distinctBy { suggestionDedupKey(it) }
-            saveSuggestionItems(preserved)
-            preferences.edit().putBoolean("suggestionMasterRepositoryV2", true).apply()
-        }
-
-        // Add the latest user-requested suggestions to existing installations.
-        // Duplicate detection normalizes whitespace and Persian/Arabic letter variants.
-        if (!preferences.getBoolean("suggestionNewPhrasesV2Merged", false)) {
-            val current = try {
-                val array = org.json.JSONArray(preferences.getString("suggestionItemsJson", "[]") ?: "[]")
-                (0 until array.length()).mapNotNull {
-                    array.optString(it).trim().takeIf { value -> value.isNotBlank() }
-                }
-            } catch (_: Exception) { emptyList() }
-            val merged = (current + vocabularyRowSuggestionItems())
-                .distinctBy { suggestionDedupKey(it) }
-            saveSuggestionItems(merged)
-            preferences.edit().putBoolean("suggestionNewPhrasesV2Merged", true).apply()
-        }
-
-        val raw = preferences.getString("suggestionItemsJson", "[]") ?: "[]"
-        return try {
-            val array = org.json.JSONArray(raw)
-            val removedKeys = setOf("بیارش سمت راست ردیف", "بیازش سمت چپ ردیف", "است هست", "پر از", "عمودی افقی", "متن متنهای", "•••••••")
-                .map { suggestionDedupKey(it) }.toSet()
-            val saved = (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { value -> value.isNotBlank() } }
-            val external = readExternalSuggestionFile().orEmpty()
-            val complete = (saved + external + readBundledAdditionalSuggestionItems() + learnedTypingSuggestions())
-                .filterNot { suggestionDedupKey(it) in removedKeys }
-                .distinctBy { suggestionDedupKey(it) }
-            if (complete != saved) saveSuggestionItems(complete)
-            writeExternalSuggestionFile(complete)
-            complete
-        } catch (_: Exception) { emptyList() }
+        // Fixed-only edition: discard all legacy, imported, learned, and external suggestions.
+        // The three fixed rows are the sole authoritative suggestion repository.
+        val fixedOnly = (leftPrioritySuggestionItems() + bottomRowSuggestionItems() + vocabularyRowSuggestionItems())
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { suggestionDedupKey(it) }
+        // Permanently clear persisted custom/recent suggestion data from older editions.
+        prefs().edit()
+            .remove("suggestionRecentLinks")
+            .remove("suggestionAppendedWordsV1Json")
+            .remove("suggestionCustomPositions")
+            .apply()
+        saveSuggestionItems(fixedOnly)
+        return fixedOnly
     }
 
     /** Current unfinished token used to filter the fourth, dynamic suggestion strip. */
@@ -1738,65 +1329,8 @@ class FastKeysImeService : InputMethodService() {
         }
     }
 
-    private fun refreshDynamicSuggestionRow(prefix: String) {
-        val target = dynamicSuggestionRow ?: return
-        target.removeAllViews()
-        val query = suggestionDedupKey(prefix)
-        if (query.isBlank()) return
-        val fixedKeys = (leftPrioritySuggestionItems().take(10) + bottomRowSuggestionItems().take(10) + vocabularyRowSuggestionItems().take(20))
-            .map { suggestionDedupKey(it) }.toSet()
-        val matches = (masterSuggestionCache + learnedTypingSuggestions())
-            .distinctBy { suggestionDedupKey(it) }
-            .filter { item ->
-                val key = suggestionDedupKey(item)
-                key !in fixedKeys && key.startsWith(query)
-            }
-            .sortedWith(compareBy<String> { it.length }.thenBy { it })
-        val bg = prefs().getInt("appearance_suggestions_bg", Color.WHITE)
-        val textColor = Color.rgb(8, 24, 76)
-        matches.forEach { item ->
-            val chip = TextView(this).apply {
-                text = item
-                contentDescription = "پیشنهاد تکمیلی: $item"
-                gravity = if (!item.contains(' ') || item.length <= 10) Gravity.CENTER else Gravity.CENTER_VERTICAL or Gravity.START
-                textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-                maxLines = 1
-                includeFontPadding = false
-                isFocusable = false
-                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, when {
-                    item.length <= 8 -> 11.5f
-                    item.length <= 18 -> 10.5f
-                    else -> 9.5f
-                } * (prefs().getInt("suggestionChipScalePercent", 100).coerceIn(50, 150) / 100f))
-                setTypeface(Typeface.DEFAULT, Typeface.BOLD)
-                setTextColor(textColor)
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                setPadding(dp(5f), 0, dp(5f), 0)
-                val historyWidthPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    textSize = 11.5f * resources.displayMetrics.scaledDensity
-                    typeface = Typeface.DEFAULT_BOLD
-                }
-                minWidth = kotlin.math.ceil(historyWidthPaint.measureText("تاریخچه") + dp(10f)).toInt()
-                background = GradientDrawable().apply {
-                    setColor(bg)
-                    cornerRadius = dp(5f).toFloat()
-                    setStroke(dp(1f), Color.rgb(205, 211, 222))
-                }
-                setOnClickListener {
-                    resetSuggestionScrollPositions()
-                    commitSuggestion(item) // commitSuggestion adds exactly one trailing space when needed.
-                    resetSuggestionScrollPositions()
-                    handler.postDelayed({
-                        resetSuggestionScrollPositions()
-                        refreshDynamicSuggestionRow(currentTypedSuggestionPrefix())
-                    }, 260L)
-                }
-            }
-            target.addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        }
-        target.requestLayout()
-        dynamicSuggestionScroll?.scrollTo(0, 0)
-    }
+    // Fixed-only edition: contextual/dynamic suggestions are intentionally disabled.
+    private fun refreshDynamicSuggestionRow(prefix: String) = Unit
 
     /** Normalize Persian/Arabic spelling and whitespace for global duplicate checks. */
     private fun suggestionDedupKey(value: String): String = value
@@ -1809,8 +1343,8 @@ class FastKeysImeService : InputMethodService() {
         .lowercase()
 
     /**
-     * Read the single root-level suggestion repository.
-     * Sections ROW1/ROW2/ROW3 feed the fixed on-screen rows; ALL feeds the master list.
+     * Read the single root-level fixed-text repository.
+     * Only ROW1/ROW2/ROW3 are used; ALL is a duplicate master section of those same fixed entries.
      */
     private fun readSuggestionSection(section: String): List<String> {
         return try {
@@ -1846,141 +1380,11 @@ class FastKeysImeService : InputMethodService() {
 
     private fun leftPrioritySuggestionItems(): List<String> = readSuggestionSection("ROW1")
 
-    private fun prioritySuggestionItems(): List<String> = leftPrioritySuggestionItems() + listOf(
-        "پاسخ Cloudflare :",
-        "ابزارت درست شد ؟",
-        "بیار دانلود",
-        "انجام بده",
-        "اصلاحش کن",
-        "کار بعدی را شروع کنید"
-    )
+    private fun prioritySuggestionItems(): List<String> = leftPrioritySuggestionItems()
 
-    private fun defaultSuggestionItems(): List<String> = prioritySuggestionItems() + listOf(
-            "لطفاً درستش کن",
-            "آفرین به شما",
-            "Cloudflare",
-            "InWorking",
-            "Worker",
-            "GitHubb",
-            "نوار",
-            "دکمه های",
-            "دکمه",
-            "کلیدهای",
-            "کلید",
-            "پس",
-            "چطور",
-            "چجور",
-            "چکار کنم ؟",
-            "همه را",
-            "همه",
-            "تا اینجا",
-            "اینجا",
-            "برای",
-            "که",
-            "چه",
-            "و",
-            "به",
-            "تو",
-            "متن متنهای",
-            "رنگی",
-            "ردیف",
-            "ردیفهای",
-            "دسترسی",
-            "پیدا",
-            "پنهان",
-            "موارد",
-            "فارسی",
-            "انگلیسی",
-            "تاریخچه",
-            "تاریخ",
-            "امروز",
-            "فردا",
-            "ساعت",
-            "دقیقاً",
-            "دفعه",
-            "چرا ؟",
-            "در",
-            "من",
-            "گفتگوی",
-            "گفتگو",
-            "توان",
-            "اینکه لینکش خراب است !",
-            "غیرفعال است !",
-            "؟",
-            "ویژه",
-            "بررسی",
-            "کن",
-            "بکن",
-            "بفرمایید",
-            "نتیجه",
-            "ویرایشگر",
-            "ویرایش",
-            "درهمی",
-            "همچنین",
-            "همچنان",
-            "مقدار برابر",
-            "برابر",
-            "مقدار",
-            "پر از",
-            "آنجا",
-            "تمرین",
-            "تنظیمات",
-            "تنظیم",
-            "پایین",
-            "بالایی",
-            "جور باشند",
-            "ناجورند",
-            "باشد",
-            "بله",
-            "نه",
-            "اینها",
-            "آنها را",
-            "آنها",
-            "نشانک",
-            "پیام",
-            "چت",
-            "اولی",
-            "اول",
-            "دوم",
-            "دومی",
-            "باهم",
-            "دوتا",
-            "تکی",
-            "همراه",
-            "بسازش",
-            "بساز",
-            "خالی",
-            "فضای خالی",
-            "مخزن ها",
-            "مخزن",
-            "بزرگ",
-            "کوچکترین",
-            "بزرگترین",
-            "حجم",
-            "اندازه ها",
-            "اندازه",
-            "کمک",
-            "کردن",
-            "بین",
-            "چپ",
-            "راست",
-            "عمودی افقی",
-            "تکمیل",
-            "ناتمام",
-            "است هست",
-            "موجود",
-            "زیر",
-            "دور",
-            "زودتر",
-            "کارش",
-            "نساز",
-            "پاک کن",
-            "حذف کن",
-            "تمیزکاری",
-            "ساخت",
-            "ساختن",
-            "ساختار"
-    )
+    private fun defaultSuggestionItems(): List<String> =
+        (leftPrioritySuggestionItems() + bottomRowSuggestionItems() + vocabularyRowSuggestionItems())
+            .distinctBy { suggestionDedupKey(it) }
 
     private fun saveSuggestionItems(items: List<String>) {
         val cleaned = items.map { it.trim() }
@@ -2111,7 +1515,6 @@ class FastKeysImeService : InputMethodService() {
     /** Replace the unfinished word immediately before the cursor with a saved suggestion. */
     private fun commitSuggestion(suggestion: String) {
         val connection = currentInputConnection ?: return
-        val recentContext = currentSuggestionContext()
         connection.beginBatchEdit()
         try {
             val selected = connection.getSelectedText(0)
@@ -2164,7 +1567,6 @@ class FastKeysImeService : InputMethodService() {
         } finally {
             connection.endBatchEdit()
         }
-        rememberRecentSuggestion(recentContext, suggestion)
         scheduleSuggestionUpdate()
         // Avoid rebuilding the whole keyboard after each suggestion: this keeps
         // text entry responsive. Selection callbacks update the active highlight.

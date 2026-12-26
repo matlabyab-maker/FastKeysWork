@@ -3,13 +3,6 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 android {
-    // The single suggestion repository lives at the project root (minimum folder depth).
-    sourceSets {
-        getByName("main") {
-            assets.srcDirs("../")
-            assets.include("FastKeysWork_Suggested_Texts.txt")
-        }
-    }
     namespace = "com.fastkeyswork"
     compileSdk = 35
     defaultConfig {
@@ -24,4 +17,16 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+}
+
+
+// Keep the single source file at the project root and copy only that file
+// into Android assets before resource processing/building.
+tasks.register<Copy>("copySuggestionRepository") {
+    from(rootProject.file("FastKeysWork_Suggested_Texts.txt"))
+    into(layout.projectDirectory.dir("src/main/assets"))
+}
+
+tasks.named("preBuild").configure {
+    dependsOn("copySuggestionRepository")
 }

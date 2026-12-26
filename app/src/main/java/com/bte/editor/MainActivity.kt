@@ -37,6 +37,10 @@ class MainActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var deleteButton: Button
     private lateinit var statsText: TextView
+    private lateinit var lineNumbers: TextView
+    private var internalKeyboardPersian = true
+    private var internalKeyboardShift = false
+    private var draggingEditorScrollbar = false
     private lateinit var internalKeyboard: ViewGroup
     private var currentUri: Uri? = null
     private var deleteMode = false
@@ -69,11 +73,13 @@ class MainActivity : Activity() {
         statusText = findViewById(R.id.statusText)
         deleteButton = findViewById(R.id.deleteLineButton)
         statsText = findViewById(R.id.statsText)
+        lineNumbers = findViewById(R.id.lineNumbers)
         internalKeyboard = findViewById(R.id.internalKeyboard)
         findViewById<Button>(R.id.shareButton).setOnClickListener { shareDocumentText() }
         findViewById<Button>(R.id.calculatorButton).setOnClickListener { showCalculator() }
         setupInternalKeyboard()
         internalKeyboard.visibility = if (preferences.getBoolean("internal_keyboard", false)) android.view.View.VISIBLE else android.view.View.GONE
+        editor.showSoftInputOnFocus = internalKeyboard.visibility != android.view.View.VISIBLE
         handleIncomingIntent(intent)
 
         findViewById<Button>(R.id.projectButton).setOnClickListener { showProjectMenu() }
@@ -104,6 +110,7 @@ class MainActivity : Activity() {
                 if (currentZipUri != null) zipEntryDirty = true
                 if (syntaxColorsEnabled) applySyntaxColors()
                 updateStatistics()
+                updateLineNumbers()
             }
         })
 
@@ -112,7 +119,15 @@ class MainActivity : Activity() {
             updateDeleteButton()
             statusText.text = if (deleteMode) "Delete mode ON — touch a line to delete it" else "Ready"
         }
-        editor.setOnTouchListener { _, event ->
+        editor.setOnTouchListener { view, event ->
+            val edge = 28 * resources.displayMetrics.density
+            if (event.actionMasked == MotionEvent.ACTION_DOWN && event.x >= view.width - edge) draggingEditorScrollbar = true
+            if (draggingEditorScrollbar && event.actionMasked in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP)) {
+                val maxScroll = (editor.layout?.height ?: 0) - editor.height
+                if (maxScroll > 0) editor.scrollTo(editor.scrollX, ((event.y / editor.height.coerceAtLeast(1)) * maxScroll).toInt().coerceIn(0, maxScroll))
+                if (event.actionMasked == MotionEvent.ACTION_UP) draggingEditorScrollbar = false
+                return@setOnTouchListener true
+            }
             if (event.actionMasked == MotionEvent.ACTION_UP) editor.post { updateStatistics() }
             if (deleteMode && event.action == MotionEvent.ACTION_UP) {
                 val textLayout = editor.layout
@@ -125,6 +140,8 @@ class MainActivity : Activity() {
             } else false
         }
         updateStatistics()
+        updateLineNumbers()
+        editor.setOnScrollChangeListener { _, _, scrollY, _, _ -> lineNumbers.scrollTo(0, scrollY) }
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -157,10 +174,27 @@ class MainActivity : Activity() {
     }
 
     private fun setupInternalKeyboard() {
-        val letters = "QWERTYUIOPASDFGHJKL"
-        letters.forEach { ch ->
-            val id = resources.getIdentifier("key${ch}", "id", packageName)
-            if (id != 0) findViewById<Button>(id)?.setOnClickListener { insertAtCursor(ch.toString().lowercase()) }
+        val english = "QWERTYUIOPASDFGHJKLZXCVBNM"
+        val persian = listOf("ض","ص","ث","ق","ف","غ","ع","ه","خ","ح","ش","س","ی","ب","ل","ا","ت","ن","م","ظ","ط","ز","ر","ذ","د","پ")
+        english.forEachIndexed { index, ch ->
+            val id = resources.getIdentifier("key$ch", "id", packageName)
+            if (id != 0) findViewById<Button>(id)?.setOnClickListener {
+                val value = if (internalKeyboardPersian) persian.getOrNull(index) ?: "" else if (internalKeyboardShift) ch.toString() else ch.lowercase()
+                insertAtCursor(value)
+                if (internalKeyboardShift && !internalKeyboardPersian) setKeyboardShift(false)
+            }
+        }
+        findViewById<Button>(R.id.keyShift).setOnClickListener { setKeyboardShift(!internalKeyboardShift) }
+        findViewById<Button>(R.id.keySpace).setOnClickListener { insertAtCursor(" ") }
+        findViewById<Button>(R.id.keySymbols).setOnClickListener { internalKeyboardPersian = !internalKeyboardPersian; refreshKeyboardLabels() }
+        val digits = listOf("۱","۲","۳","۴","۵","۶","۷","۸","۹","۰")
+        digits.forEachIndexed { i, digit ->
+            val id = resources.getIdentifier("keyNum${if (i == 9) 0 else i + 1}", "id", packageName)
+            findViewById<Button>(id)?.setOnClickListener { insertAtCursor(if (internalKeyboardPersian) digit else ((i + 1) % 10).toString()) }
+        }
+        listOf("!","@","#","\\$","%","&","*","(",")","-","_","+","=","؟","،","؛").forEachIndexed { index, symbol ->
+            val id = resources.getIdentifier("keyPunc${index + 1}", "id", packageName)
+            if (id != 0) findViewById<Button>(id)?.setOnClickListener { insertAtCursor(if (internalKeyboardPersian) listOf("!","@","#","٪","٫","&","*","(",")","-","_","+","=","؟","،","؛")[index] else symbol) }
         }
         findViewById<Button>(R.id.keyBackspace).setOnClickListener {
             val a = editor.selectionStart.coerceAtLeast(0); val b = editor.selectionEnd.coerceAtLeast(0)
@@ -169,17 +203,35 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.keyEnter).setOnClickListener { insertAtCursor("\n") }
         findViewById<Button>(R.id.keySelect).setOnClickListener {
             val anchor = selectionAnchor
-            if (anchor == null) {
-                selectionAnchor = editor.selectionStart.coerceAtLeast(0)
-                statusText.text = "Select: نقطه شروع ثبت شد؛ مکان‌نما را جابه‌جا و دوباره لمس کنید"
-            } else {
+            if (anchor == null) { selectionAnchor = editor.selectionStart.coerceAtLeast(0); statusText.text = "انتخاب: نقطه شروع ثبت شد؛ مکان‌نما را جابه‌جا و دوباره لمس کنید" }
+            else {
                 val end = editor.selectionEnd.coerceAtLeast(0)
                 editor.setSelection(anchor.coerceIn(0, editor.text.length), end.coerceIn(0, editor.text.length))
-                selectionAnchor = null
-                updateStatistics()
-                statusText.text = "بازه متن انتخاب شد"
+                selectionAnchor = null; updateStatistics(); statusText.text = "بازه متن انتخاب شد"
             }
         }
+        refreshKeyboardLabels()
+    }
+
+    private fun setKeyboardShift(enabled: Boolean) { internalKeyboardShift = enabled; refreshKeyboardLabels() }
+
+    private fun refreshKeyboardLabels() {
+        findViewById<Button>(R.id.keyShift).text = if (internalKeyboardShift) "Shift روشن" else "Shift"
+        findViewById<Button>(R.id.keySymbols).text = if (internalKeyboardPersian) "EN" else "فا"
+        val persian = listOf("ض","ص","ث","ق","ف","غ","ع","ه","خ","ح","ش","س","ی","ب","ل","ا","ت","ن","م","ظ","ط","ز","ر","ذ","د","پ")
+        "QWERTYUIOPASDFGHJKLZXCVBNM".forEachIndexed { index, ch ->
+            val id = resources.getIdentifier("key$ch", "id", packageName)
+            if (id != 0) findViewById<Button>(id)?.text = if (internalKeyboardPersian) persian.getOrNull(index) ?: "" else if (internalKeyboardShift) ch.toString() else ch.lowercase()
+        }
+    }
+
+    private fun updateLineNumbers() {
+        if (!::lineNumbers.isInitialized || !::editor.isInitialized) return
+        val count = editor.text.toString().count { it == '\n' } + 1
+        lineNumbers.text = (1..count).joinToString("\n")
+        lineNumbers.textSize = editor.textSize / resources.displayMetrics.scaledDensity
+        lineNumbers.typeface = editor.typeface
+        lineNumbers.scrollTo(0, editor.scrollY)
     }
 
     private fun insertAtCursor(value: String) {
@@ -290,10 +342,10 @@ class MainActivity : Activity() {
                         statusText.text = if (syntaxColorsEnabled) "Syntax colors enabled" else "Syntax colors disabled"
                     }
                     1 -> showFontDialog()
-                    2 -> { val show = !preferences.getBoolean("internal_keyboard", false); preferences.edit().putBoolean("internal_keyboard", show).apply(); internalKeyboard.visibility = if (show) android.view.View.VISIBLE else android.view.View.GONE }
+                    2 -> { val show = !preferences.getBoolean("internal_keyboard", false); preferences.edit().putBoolean("internal_keyboard", show).apply(); internalKeyboard.visibility = if (show) android.view.View.VISIBLE else android.view.View.GONE; editor.showSoftInputOnFocus = !show }
                     3 -> showRowSizeSettings()
                     4 -> showCalculator()
-                    5 -> { preferences.edit().clear().apply(); syntaxColorsEnabled = true; applySavedEditorSettings(); internalKeyboard.visibility = android.view.View.GONE; applySyntaxColors(); statusText.text = "Editor settings reset" }
+                    5 -> { preferences.edit().clear().apply(); syntaxColorsEnabled = true; applySavedEditorSettings(); internalKeyboard.visibility = android.view.View.GONE; editor.showSoftInputOnFocus = true; applySyntaxColors(); statusText.text = "Editor settings reset" }
                 }
             }
             .setNegativeButton("Close", null)
@@ -346,6 +398,10 @@ class MainActivity : Activity() {
         // Apply broad token colors first and comments/strings last so inner words keep their token color.
         paint("\\b(class|object|fun|val|var|if|else|when|for|while|return|import|package|public|private|protected|static|void|int|float|double|boolean|new|const|let|function|def|from|as|try|catch|throw|true|false|null|None|async|await)\\b", Color.rgb(112, 72, 190), setOf(RegexOption.IGNORE_CASE))
         paint("\\b\\d+(?:\\.\\d+)?\\b", Color.rgb(25, 130, 150))
+        paint("(?i)\\b(proxy|پروکسی)\\b|(?:https?://)?[A-Za-z0-9.-]+:\\d{2,5}", Color.rgb(190, 65, 125))
+        paint("(?i)https?://[^\\s<>]+|www\\.[^\\s<>]+", Color.rgb(20, 115, 190))
+        paint("(?i)\\.(txt|kt|java|xml|json|html?|css|js|py|zip|pdf|mhtml|md|yaml|yml|gradle)\\b", Color.rgb(25, 145, 105))
+        paint("(?i)\\b(format|formats|قالب|قالبها|فرمت|فرمتها)\\b", Color.rgb(210, 120, 25))
         paint("</?[A-Za-z][^>]*>", Color.rgb(35, 135, 95))
         paint("\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'", Color.rgb(190, 90, 35))
         paint("(?m)//.*$|(?s)/\\*.*?\\*/|(?m)^\\s*#.*$", Color.rgb(110, 125, 110))

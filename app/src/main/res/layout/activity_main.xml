@@ -2,33 +2,37 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:background="#FFFFFF">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="34dp"
-        android:gravity="center_vertical" android:paddingHorizontal="6dp" android:background="#F4F7FA">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="20dp"
+        android:gravity="center_vertical" android:orientation="horizontal" android:background="#F4F7FA">
         <TextView android:id="@+id/fileInfo" android:layout_width="0dp" android:layout_height="match_parent"
-            android:layout_weight="1" android:gravity="center_vertical" android:singleLine="true"
-            android:ellipsize="middle" android:text="بدون فایل" android:textColor="#455A64" android:textSize="11sp" />
-        <Button android:id="@+id/shareButton" android:layout_width="52dp" android:layout_height="30dp"
-            android:minWidth="0dp" android:padding="0dp" android:text="↗" android:textSize="16sp" />
-        <Button android:id="@+id/calculatorButton" android:layout_width="52dp" android:layout_height="30dp"
-            android:minWidth="0dp" android:padding="0dp" android:text="⌗" android:textSize="16sp" />
+            android:layout_weight="1" android:gravity="center_vertical" android:paddingStart="5dp"
+            android:singleLine="true" android:ellipsize="middle" android:text="بدون فایل"
+            android:textColor="#455A64" android:textSize="17sp" />
+        <TextView android:id="@+id/statsText" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:gravity="center_vertical|end" android:paddingEnd="5dp"
+            android:singleLine="true" android:ellipsize="end" android:text="کلمات: ۰ | حروف: ۰"
+            android:textColor="#34495E" android:textSize="17sp" />
     </LinearLayout>
-    <TextView android:id="@+id/statsText" android:layout_width="match_parent" android:layout_height="28dp"
-        android:gravity="center_vertical" android:paddingHorizontal="8dp" android:singleLine="true"
-        android:text="کلمات: ۰ | حروف: ۰ | انتخاب‌شده: ۰" android:textColor="#34495E"
-        android:textSize="11sp" android:background="#EAF0F5" />
-    <EditText android:id="@+id/editor" android:layout_width="match_parent"
-        android:layout_height="0dp" android:layout_weight="1" android:gravity="top|start"
-        android:background="#FFFFFF" android:paddingLeft="10dp" android:paddingTop="10dp"
-        android:paddingBottom="10dp" android:paddingRight="3dp" android:fontFamily="monospace"
-        android:textSize="15sp" android:textColor="#17212B" android:hint="متن را بنویسید یا فایلی باز کنید..."
-        android:inputType="textMultiLine|textNoSuggestions" android:overScrollMode="always"
-        android:scrollbars="vertical" android:fadeScrollbars="false" android:scrollbarSize="18dp" android:scrollbarStyle="insideInset"
-        android:scrollbarThumbVertical="@drawable/scrollbar_thumb" android:scrollbarTrackVertical="@drawable/scrollbar_track"
-        android:textCursorDrawable="@drawable/cursor_orange" android:importantForAutofill="no" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:orientation="horizontal" android:background="#FFFFFF">
+        <TextView android:id="@+id/lineNumbers" android:layout_width="38dp" android:layout_height="match_parent"
+            android:gravity="top|end" android:paddingTop="10dp" android:paddingEnd="5dp"
+            android:background="#F4F6F8" android:textColor="#607D8B" android:textSize="13sp"
+            android:fontFamily="monospace" android:text="1" />
+        <EditText android:id="@+id/editor" android:layout_width="0dp"
+            android:layout_height="match_parent" android:layout_weight="1" android:gravity="top|start"
+            android:background="#FFFFFF" android:paddingLeft="10dp" android:paddingTop="10dp"
+            android:paddingBottom="10dp" android:paddingRight="3dp" android:fontFamily="monospace"
+            android:textSize="15sp" android:textColor="#17212B" android:hint="متن را بنویسید یا فایلی باز کنید..."
+            android:inputType="textMultiLine|textNoSuggestions" android:overScrollMode="always"
+            android:scrollbars="vertical" android:fadeScrollbars="false" android:scrollbarSize="18dp" android:scrollbarStyle="insideInset"
+            android:scrollbarThumbVertical="@drawable/scrollbar_thumb" android:scrollbarTrackVertical="@drawable/scrollbar_track"
+            android:textCursorDrawable="@drawable/cursor_orange" android:importantForAutofill="no" />
+    </LinearLayout>
     <LinearLayout android:id="@+id/internalKeyboard" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:orientation="vertical" android:background="#F1F4F7"
+        android:layout_height="wrap_content" android:orientation="vertical" android:background="#EAF0F5"
         android:padding="2dp" android:visibility="gone">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="38dp" android:orientation="horizontal">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="34dp" android:orientation="horizontal">
             <Button android:id="@+id/keyQ" style="@style/BteKeyButton" android:text="Q" />
             <Button android:id="@+id/keyW" style="@style/BteKeyButton" android:text="W" />
             <Button android:id="@+id/keyE" style="@style/BteKeyButton" android:text="E" />
@@ -40,8 +44,7 @@
             <Button android:id="@+id/keyO" style="@style/BteKeyButton" android:text="O" />
             <Button android:id="@+id/keyP" style="@style/BteKeyButton" android:text="P" />
         </LinearLayout>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="38dp" android:orientation="horizontal">
-            <Button android:id="@+id/keyBackspace" style="@style/BteKeyButton" android:text="⌫" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="34dp" android:orientation="horizontal">
             <Button android:id="@+id/keyA" style="@style/BteKeyButton" android:text="A" />
             <Button android:id="@+id/keyS" style="@style/BteKeyButton" android:text="S" />
             <Button android:id="@+id/keyD" style="@style/BteKeyButton" android:text="D" />
@@ -51,8 +54,53 @@
             <Button android:id="@+id/keyJ" style="@style/BteKeyButton" android:text="J" />
             <Button android:id="@+id/keyK" style="@style/BteKeyButton" android:text="K" />
             <Button android:id="@+id/keyL" style="@style/BteKeyButton" android:text="L" />
-            <Button android:id="@+id/keyEnter" style="@style/BteKeyButton" android:text="↵" />
-            <Button android:id="@+id/keySelect" style="@style/BteKeyButton" android:text="Select" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="34dp" android:orientation="horizontal">
+            <Button android:id="@+id/keyShift" style="@style/BteKeyButton" android:text="Shift ⇧" />
+            <Button android:id="@+id/keyZ" style="@style/BteKeyButton" android:text="Z" />
+            <Button android:id="@+id/keyX" style="@style/BteKeyButton" android:text="X" />
+            <Button android:id="@+id/keyC" style="@style/BteKeyButton" android:text="C" />
+            <Button android:id="@+id/keyV" style="@style/BteKeyButton" android:text="V" />
+            <Button android:id="@+id/keyB" style="@style/BteKeyButton" android:text="B" />
+            <Button android:id="@+id/keyN" style="@style/BteKeyButton" android:text="N" />
+            <Button android:id="@+id/keyM" style="@style/BteKeyButton" android:text="M" />
+            <Button android:id="@+id/keyBackspace" style="@style/BteKeyButton" android:text="⌫ پاک" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="34dp" android:orientation="horizontal">
+            <Button android:id="@+id/keyNum1" style="@style/BteKeyButton" android:text="۱" />
+            <Button android:id="@+id/keyNum2" style="@style/BteKeyButton" android:text="۲" />
+            <Button android:id="@+id/keyNum3" style="@style/BteKeyButton" android:text="۳" />
+            <Button android:id="@+id/keyNum4" style="@style/BteKeyButton" android:text="۴" />
+            <Button android:id="@+id/keyNum5" style="@style/BteKeyButton" android:text="۵" />
+            <Button android:id="@+id/keyNum6" style="@style/BteKeyButton" android:text="۶" />
+            <Button android:id="@+id/keyNum7" style="@style/BteKeyButton" android:text="۷" />
+            <Button android:id="@+id/keyNum8" style="@style/BteKeyButton" android:text="۸" />
+            <Button android:id="@+id/keyNum9" style="@style/BteKeyButton" android:text="۹" />
+            <Button android:id="@+id/keyNum0" style="@style/BteKeyButton" android:text="۰" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="34dp" android:orientation="horizontal">
+            <Button android:id="@+id/keyPunc1" style="@style/BteKeyButton" android:text="!" />
+            <Button android:id="@+id/keyPunc2" style="@style/BteKeyButton" android:text="@" />
+            <Button android:id="@+id/keyPunc3" style="@style/BteKeyButton" android:text="#" />
+            <Button android:id="@+id/keyPunc4" style="@style/BteKeyButton" android:text="٪" />
+            <Button android:id="@+id/keyPunc5" style="@style/BteKeyButton" android:text="٫" />
+            <Button android:id="@+id/keyPunc6" style="@style/BteKeyButton" android:text="&amp;" />
+            <Button android:id="@+id/keyPunc7" style="@style/BteKeyButton" android:text="*" />
+            <Button android:id="@+id/keyPunc8" style="@style/BteKeyButton" android:text="(" />
+            <Button android:id="@+id/keyPunc9" style="@style/BteKeyButton" android:text=")" />
+            <Button android:id="@+id/keyPunc10" style="@style/BteKeyButton" android:text="-" />
+            <Button android:id="@+id/keyPunc11" style="@style/BteKeyButton" android:text="_" />
+            <Button android:id="@+id/keyPunc12" style="@style/BteKeyButton" android:text="+" />
+            <Button android:id="@+id/keyPunc13" style="@style/BteKeyButton" android:text="=" />
+            <Button android:id="@+id/keyPunc14" style="@style/BteKeyButton" android:text="؟" />
+            <Button android:id="@+id/keyPunc15" style="@style/BteKeyButton" android:text="،" />
+            <Button android:id="@+id/keyPunc16" style="@style/BteKeyButton" android:text="؛" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="34dp" android:orientation="horizontal">
+            <Button android:id="@+id/keySymbols" style="@style/BteKeyButton" android:text="؟!#" />
+            <Button android:id="@+id/keySpace" style="@style/BteKeyButton" android:layout_weight="4" android:text="فاصله" />
+            <Button android:id="@+id/keyEnter" style="@style/BteKeyButton" android:text="↵ ورود" />
+            <Button android:id="@+id/keySelect" style="@style/BteKeyButton" android:text="انتخاب" />
         </LinearLayout>
     </LinearLayout>
     <TextView android:id="@+id/statusText" android:layout_width="match_parent" android:layout_height="24dp"
@@ -60,18 +108,20 @@
         android:textColor="#455A64" android:textSize="11sp" android:background="#F5F7F9" />
     <LinearLayout android:id="@+id/actionRow1" android:layout_width="match_parent" android:layout_height="48dp"
         android:orientation="horizontal" android:background="#EAF0F5" android:padding="2dp">
-        <Button android:id="@+id/projectButton" style="@style/BteBottomButton" android:text="📁" />
-        <Button android:id="@+id/saveButton" style="@style/BteBottomButton" android:text="💾" />
-        <Button android:id="@+id/undoButton" style="@style/BteBottomButton" android:text="↶" />
-        <Button android:id="@+id/redoButton" style="@style/BteBottomButton" android:text="↷" />
-        <Button android:id="@+id/findButton" style="@style/BteBottomButton" android:text="⌕" />
+        <Button android:id="@+id/projectButton" style="@style/BteBottomButton" android:text="📁 پروژه" />
+        <Button android:id="@+id/saveButton" style="@style/BteBottomButton" android:text="💾 ذخیره" />
+        <Button android:id="@+id/undoButton" style="@style/BteBottomButton" android:text="↶ بازگشت" />
+        <Button android:id="@+id/redoButton" style="@style/BteBottomButton" android:text="↷ تکرار" />
+        <Button android:id="@+id/findButton" style="@style/BteBottomButton" android:text="⌕ جستجو" />
+        <Button android:id="@+id/shareButton" style="@style/BteBottomButton" android:text="↗ اشتراک" />
     </LinearLayout>
     <LinearLayout android:id="@+id/actionRow2" android:layout_width="match_parent" android:layout_height="48dp"
         android:orientation="horizontal" android:background="#EAF0F5" android:padding="2dp">
-        <Button android:id="@+id/replaceButton" style="@style/BteBottomButton" android:text="⇄" />
-        <Button android:id="@+id/goToLineButton" style="@style/BteBottomButton" android:text="↪" />
-        <Button android:id="@+id/settingsButton" style="@style/BteBottomButton" android:text="⚙" />
-        <Button android:id="@+id/textSizeButton" style="@style/BteBottomButton" android:text="A↕" />
-        <Button android:id="@+id/deleteLineButton" style="@style/BteBottomButton" android:text="⌫" />
+        <Button android:id="@+id/replaceButton" style="@style/BteBottomButton" android:text="⇄ جایگزین" />
+        <Button android:id="@+id/goToLineButton" style="@style/BteBottomButton" android:text="↪ برو به سطر" />
+        <Button android:id="@+id/settingsButton" style="@style/BteBottomButton" android:text="⚙ تنظیمات" />
+        <Button android:id="@+id/textSizeButton" style="@style/BteBottomButton" android:text="A↕ اندازه" />
+        <Button android:id="@+id/deleteLineButton" style="@style/BteBottomButton" android:text="⌫ حذف سطر" />
+        <Button android:id="@+id/calculatorButton" style="@style/BteBottomButton" android:text="⌗ محاسبه" />
     </LinearLayout>
 </LinearLayout>

@@ -1,32 +1,26 @@
 # BTE — Android Text Editor
 
-Version: **1.6** (project navigation and editable ZIP archives).
+Version: **1.7** (internal keyboard, line-number gutter and editor navigation refinements).
 
-## Implemented in source
-- Added an expandable multi-level project tree. Folders can be expanded and collapsed inline; nested folders remain visible together. Long-press a non-root item for rename/delete actions.
-- Retained the existing project-folder picker, folder navigation, create/rename/delete operations and single-file opening.
-- ZIP text/code entries can now be opened, edited in the editor and saved back into the original archive using the Save button.
-- ZIP rewrite preserves other archive entries and their timestamps/comments while replacing only the selected entry.
-- Added safety limits: source archive up to 64 MB, edited text entry up to 16 MB, and total expanded copied data up to 128 MB. ZIP entry preview remains limited to 2 MB.
-- Version advanced to 1.6 / versionCode 7. GitHub Actions artifact is named `BTE_v1.6-debug-APK` and contains `BTE_v1.6-debug.apk`.
+## Changes in 1.7
+- Added an in-app Persian/English keyboard with a language toggle, Shift, Space, Backspace, Enter, selection key, and a dedicated numeric row.
+- Disabled the Android system soft keyboard when the in-app keyboard is used, so tapping the editor does not summon the device keyboard.
+- Added visible labels to the keyboard's functional keys.
+- Moved Share and Calculator from the top bar into the two bottom action rows; all bottom actions use equal-width buttons.
+- Combined the filename and text statistics into one two-part top strip, 20dp high, with 17sp text.
+- Restored a dedicated left line-number gutter, synchronized vertically with the editor. Numbers that are part of the document content are intentionally not rewritten or deleted.
+- Added distinct syntax colors for proxy labels/addresses, URLs, file extensions and format terms.
+- Added touch dragging in the editor's right-edge scrollbar zone as a fallback for scrolling by thumb.
 
-## Retained from earlier versions
-- White editor surface, thick blinking orange caret, native vertical scrollbar styling.
-- Open/Save, Undo/Redo, Find/Replace, Go to line, persistent Delete Line mode.
-- Syntax highlighting, font/text-size settings, two-row action toolbar.
-- Share/Open With integration, live word/character statistics, calculator, optional two-row internal keyboard, Backspace/Enter and Select control.
+## Retained features
+- Project tree and editable ZIP text entries.
+- White editor, orange caret, syntax coloring, Undo/Redo, Find/Replace, Go to line, Delete Line, Share, calculator and settings.
 
-## Known limitations / pending verification
-- ZIP write-back depends on the selected Android document provider granting write access and supporting truncating output streams. If the provider refuses writing, BTE reports an error; use a writable location/provider.
-- ZIP archives are rewritten when saving; unusual archive metadata, digital signatures and compression settings are not guaranteed to be preserved. Keep a separate backup of important archives before editing.
-- Binary ZIP entries are preserved as data but are not editable in the text editor.
-- The FastKeysWork Select-key issue is a separate keyboard-project task and is not changed by this BTE release.
-- Native scrollbar thumb dragging/smoothness, external Share/Open With flows, project-tree behavior and ZIP write-back need device testing.
+## Verification status
+- Source and resource files were updated and XML parsing is checked.
+- Android Gradle build, APK generation and physical-device testing have not been run in this environment. In particular, Persian key placement, line-number alignment on wrapped lines, and scrollbar dragging require on-device verification.
+- The line-number gutter counts logical text lines; visual alignment can differ for wrapped long lines.
+- Android system keyboard suppression is applied to the main editor. Dialog text fields may still use the system keyboard by design.
 
-## Build and test status
-- Project archive structure and XML well-formedness were checked after packaging.
-- No Android Gradle build, APK generation, emulator test or physical-device test is claimed: this environment has no configured Android SDK/Gradle installation.
-- GitHub Actions is configured for all branch pushes and manual `workflow_dispatch`; a downloadable APK is available only after a successful workflow run.
-
-## Build environment
-Open the project root in Android Studio with JDK 17, Android Gradle Plugin 8.6.1, Gradle 8.7 and compile SDK 35.
+## Build
+Open the project root in Android Studio with JDK 17, Android Gradle Plugin 8.6.1, Gradle 8.7 and compile SDK 35. GitHub Actions builds on branch pushes and manual `workflow_dispatch`.

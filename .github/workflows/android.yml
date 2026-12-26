@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    name: Build BTE v1.6 APK
+    name: Build BTE v1.7 APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -27,11 +27,11 @@ jobs:
       - name: Build debug APK
         run: gradle :app:assembleDebug
       - name: Rename APK with project and version
-        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/BTE_v1.6-debug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/BTE_v1.7-debug.apk
       - name: Upload versioned BTE APK
         uses: actions/upload-artifact@v4
         with:
-          name: BTE_v1.6-debug-APK
-          path: app/build/outputs/apk/debug/BTE_v1.6-debug.apk
+          name: BTE_v1.7-debug-APK
+          path: app/build/outputs/apk/debug/BTE_v1.7-debug.apk
           if-no-files-found: error
           retention-days: 30

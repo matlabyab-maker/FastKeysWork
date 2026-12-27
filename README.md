@@ -30,3 +30,14 @@ Version: **1.6** (project navigation and editable ZIP archives).
 
 ## Build environment
 Open the project root in Android Studio with JDK 17, Android Gradle Plugin 8.6.1, Gradle 8.7 and compile SDK 35.
+
+
+## GitHub Actions build identification
+
+Every push to any branch and every manual `workflow_dispatch` run builds the APK
+from the exact checked-out commit. The artifact name and APK filename include
+the app version, versionCode, GitHub run number, and short commit SHA. The
+artifact also contains `build-info.txt` with the full commit and run details.
+Download the artifact from the newest successful Actions run; do not reuse an
+artifact from an older run. The workflow cleans the app build output before
+assembling the APK.

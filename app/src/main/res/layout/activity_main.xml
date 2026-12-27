@@ -7,10 +7,6 @@
         <TextView android:id="@+id/fileInfo" android:layout_width="0dp" android:layout_height="match_parent"
             android:layout_weight="1" android:gravity="center_vertical" android:singleLine="true"
             android:ellipsize="middle" android:text="بدون فایل" android:textColor="#455A64" android:textSize="11sp" />
-        <Button android:id="@+id/shareButton" android:layout_width="52dp" android:layout_height="30dp"
-            android:minWidth="0dp" android:padding="0dp" android:text="↗" android:textSize="16sp" />
-        <Button android:id="@+id/calculatorButton" android:layout_width="52dp" android:layout_height="30dp"
-            android:minWidth="0dp" android:padding="0dp" android:text="⌗" android:textSize="16sp" />
     </LinearLayout>
     <TextView android:id="@+id/statsText" android:layout_width="match_parent" android:layout_height="28dp"
         android:gravity="center_vertical" android:paddingHorizontal="8dp" android:singleLine="true"
@@ -65,6 +61,7 @@
         <Button android:id="@+id/undoButton" style="@style/BteBottomButton" android:text="↶" />
         <Button android:id="@+id/redoButton" style="@style/BteBottomButton" android:text="↷" />
         <Button android:id="@+id/findButton" style="@style/BteBottomButton" android:text="⌕" />
+        <Button android:id="@+id/shareButton" style="@style/BteBottomButton" android:text="↗" />
     </LinearLayout>
     <LinearLayout android:id="@+id/actionRow2" android:layout_width="match_parent" android:layout_height="48dp"
         android:orientation="horizontal" android:background="#EAF0F5" android:padding="2dp">
@@ -73,5 +70,6 @@
         <Button android:id="@+id/settingsButton" style="@style/BteBottomButton" android:text="⚙" />
         <Button android:id="@+id/textSizeButton" style="@style/BteBottomButton" android:text="A↕" />
         <Button android:id="@+id/deleteLineButton" style="@style/BteBottomButton" android:text="⌫" />
+        <Button android:id="@+id/calculatorButton" style="@style/BteBottomButton" android:text="⌗" />
     </LinearLayout>
 </LinearLayout>

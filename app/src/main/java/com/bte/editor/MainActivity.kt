@@ -28,6 +28,8 @@ import android.widget.CheckBox
 import android.view.Gravity
 import android.text.InputType
 import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import java.util.zip.ZipEntry
 
 class MainActivity : Activity() {
     private lateinit var editor: EditText
@@ -47,6 +49,10 @@ class MainActivity : Activity() {
     private var syntaxColorsEnabled = true
     private var projectTreeUri: Uri? = null
     private val projectFolderStack = mutableListOf<Uri>()
+    private var currentZipUri: Uri? = null
+    private var currentZipEntryName: String? = null
+    private var currentZipDisplayName: String? = null
+    private var zipEntryDirty = false
 
     companion object {
         private const val REQUEST_OPEN = 1001
@@ -94,7 +100,8 @@ class MainActivity : Activity() {
                 history.add(value)
                 if (history.size > MAX_HISTORY) history.removeAt(0)
                 historyIndex = history.lastIndex
-                statusText.text = "Modified"
+                statusText.text = if (currentZipUri != null) "ZIP entry modified — Save writes changes into the archive" else "Modified"
+                if (currentZipUri != null) zipEntryDirty = true
                 if (syntaxColorsEnabled) applySyntaxColors()
                 updateStatistics()
             }
@@ -131,7 +138,10 @@ class MainActivity : Activity() {
                 Intent.ACTION_SEND -> {
                     val shared = incoming.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
                     val uri: Uri? = if (android.os.Build.VERSION.SDK_INT >= 33) incoming.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else incoming.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
-                    if (uri != null) readDocument(uri) else if (shared != null) { editor.setText(shared); currentUri = null; fileInfo.text = "متن دریافتی"; resetHistory(shared) }
+                    if (uri != null) readDocument(uri) else if (shared != null) {
+                        currentUri = null; currentZipUri = null; currentZipEntryName = null; currentZipDisplayName = null; zipEntryDirty = false
+                        editor.setText(shared); fileInfo.text = "متن دریافتی"; resetHistory(shared)
+                    }
                 }
                 Intent.ACTION_SEND_MULTIPLE -> {
                     val uris: ArrayList<Uri>? = if (android.os.Build.VERSION.SDK_INT >= 33) incoming.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java) else incoming.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
@@ -363,6 +373,7 @@ class MainActivity : Activity() {
                             showProjectExplorer(projectFolderStack.last())
                         }
                     }
+                    "Expandable project tree" -> projectTreeUri?.let { showExpandableProjectTree(rootDocumentUri(it)) }
                     "Open a single file" -> openDocumentPicker()
                 }
             }
@@ -462,6 +473,69 @@ class MainActivity : Activity() {
         }
         dialog.show()
         statusText.text = "${entries.size} project item(s)"
+    }
+
+    private data class TreeRow(val entry: ProjectEntry, val depth: Int, val parentUri: Uri?, var expanded: Boolean = false)
+
+    private fun showExpandableProjectTree(rootUri: Uri) {
+        val rows = mutableListOf<TreeRow>()
+        val rootName = queryDisplayName(rootUri) ?: "Project"
+        val rootEntry = ProjectEntry(rootName, rootUri, true, DocumentsContract.Document.MIME_TYPE_DIR)
+        rows.add(TreeRow(rootEntry, 0, null, true))
+        rows.addAll(queryProjectEntries(rootUri).map { TreeRow(it, 1, rootUri) })
+        val labels = mutableListOf<String>()
+        fun rebuildLabels() {
+            labels.clear()
+            rows.forEach { row ->
+                val indent = "  ".repeat(row.depth)
+                val marker = if (row.entry.isDirectory) if (row.expanded) "▾" else "▸" else "·"
+                labels.add("$indent$marker  ${row.entry.name}")
+            }
+        }
+        rebuildLabels()
+        val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Project tree — $rootName")
+            .setAdapter(adapter, null)
+            .setPositiveButton("Refresh", null)
+            .setNegativeButton("Close", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                rows.clear(); rows.add(TreeRow(rootEntry, 0, null, true))
+                rows.addAll(queryProjectEntries(rootUri).map { TreeRow(it, 1, rootUri) })
+                rebuildLabels(); adapter.notifyDataSetChanged()
+            }
+            dialog.listView.setOnItemClickListener { _, _, position, _ ->
+                val row = rows.getOrNull(position) ?: return@setOnItemClickListener
+                if (row.entry.isDirectory) {
+                    if (row.expanded) {
+                        var i = position + 1
+                        while (i < rows.size && rows[i].depth > row.depth) rows.removeAt(i)
+                        row.expanded = false
+                    } else {
+                        val children = queryProjectEntries(row.entry.uri).map { TreeRow(it, row.depth + 1, row.entry.uri) }
+                        rows.addAll(position + 1, children)
+                        row.expanded = true
+                    }
+                    rebuildLabels(); adapter.notifyDataSetChanged()
+                } else {
+                    dialog.dismiss()
+                    if (row.entry.name.substringAfterLast('.', "").equals("zip", true)) showZipContents(row.entry.uri, row.entry.name)
+                    else readDocument(row.entry.uri)
+                }
+            }
+            dialog.listView.setOnItemLongClickListener { _, _, position, _ ->
+                val row = rows.getOrNull(position) ?: return@setOnItemLongClickListener true
+                if (row.depth > 0) {
+                    dialog.dismiss()
+                    showProjectEntryActions(row.entry, row.parentUri ?: rootUri)
+                }
+                true
+            }
+        }
+        dialog.show()
+        statusText.text = "Expandable project tree"
     }
 
     private fun queryDisplayName(uri: Uri): String? {
@@ -569,7 +643,7 @@ class MainActivity : Activity() {
                 }
                 .setNegativeButton("Close", null)
                 .show()
-            statusText.text = "ZIP opened in read-only mode"
+            statusText.text = "ZIP archive opened — text entries can be edited and saved back"
         } catch (e: Exception) {
             Toast.makeText(this, "Could not browse ZIP: ${e.message}", Toast.LENGTH_LONG).show()
         }
@@ -608,14 +682,92 @@ class MainActivity : Activity() {
                 }
             }
             val loadedContent = content ?: error("Entry not found")
+            currentUri = null
+            currentZipUri = null
+            currentZipEntryName = null
+            currentZipDisplayName = null
+            zipEntryDirty = false
             editor.setText(loadedContent)
-            currentUri = null // ZIP previews are read-only; Save creates a separate document.
+            currentZipUri = zipUri
+            currentZipEntryName = entryName
+            currentZipDisplayName = zipName
+            zipEntryDirty = false
             fileInfo.text = "$zipName!/$entryName"
-            statusText.text = "ZIP preview — use Save to export as a separate file"
+            statusText.text = "ZIP entry opened — edit then Save to update the archive"
             resetHistory(loadedContent)
             if (syntaxColorsEnabled) applySyntaxColors()
         } catch (e: Exception) {
             Toast.makeText(this, "Could not open ZIP entry: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun saveEditedZipEntry() {
+        val archiveUri = currentZipUri ?: return
+        val targetName = currentZipEntryName ?: return
+        try {
+            val archiveBytes = contentResolver.openInputStream(archiveUri)?.use { stream ->
+                val buffer = java.io.ByteArrayOutputStream()
+                val chunk = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val count = stream.read(chunk)
+                    if (count < 0) break
+                    total += count
+                    if (total > 64 * 1024 * 1024) error("ZIP is larger than the 64 MB safe editing limit")
+                    buffer.write(chunk, 0, count)
+                }
+                buffer.toByteArray()
+            } ?: error("Cannot read source ZIP")
+            val replacement = editor.text.toString().toByteArray(Charsets.UTF_8)
+            if (replacement.size > 16 * 1024 * 1024) error("Edited entry is larger than the 16 MB safe limit")
+            val output = java.io.ByteArrayOutputStream()
+            var replaced = false
+            ZipInputStream(java.io.ByteArrayInputStream(archiveBytes)).use { input ->
+                ZipOutputStream(output).use { zipOut ->
+                    var expandedTotal = 0L
+                    var entry = input.nextEntry
+                    while (entry != null) {
+                        if (entry.name != targetName) {
+                            val copy = ZipEntry(entry.name).apply {
+                                time = entry.time
+                                comment = entry.comment
+                            }
+                            zipOut.putNextEntry(copy)
+                            if (!entry.isDirectory) {
+                                val buffer = ByteArray(8192)
+                                var total = 0
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    total += count
+                                    expandedTotal += count
+                                    if (total > 64 * 1024 * 1024 || expandedTotal > 128L * 1024 * 1024) error("Archive expands beyond the safe editing limit")
+                                    zipOut.write(buffer, 0, count)
+                                }
+                            }
+                            zipOut.closeEntry()
+                        } else {
+                            val edited = ZipEntry(entry.name).apply { time = entry.time }
+                            zipOut.putNextEntry(edited)
+                            zipOut.write(replacement)
+                            zipOut.closeEntry()
+                            replaced = true
+                        }
+                        input.closeEntry()
+                        entry = input.nextEntry
+                    }
+                }
+            }
+            if (!replaced) error("The selected ZIP entry no longer exists")
+            if (output.size() > 64 * 1024 * 1024) error("Updated ZIP exceeds the 64 MB safe size limit")
+            contentResolver.openOutputStream(archiveUri, "wt")?.use { it.write(output.toByteArray()) }
+                ?: error("This document provider does not allow rewriting the ZIP archive")
+            zipEntryDirty = false
+            statusText.text = "Saved changes inside ${currentZipDisplayName ?: "ZIP"}"
+            Toast.makeText(this, "ZIP entry updated successfully", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            statusText.text = "ZIP save failed"
+            Toast.makeText(this, "Could not update ZIP: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -628,6 +780,10 @@ class MainActivity : Activity() {
     }
 
     private fun saveCurrentOrCreate() {
+        if (currentZipUri != null && currentZipEntryName != null) {
+            if (zipEntryDirty) saveEditedZipEntry() else statusText.text = "ZIP entry has no unsaved changes"
+            return
+        }
         val uri = currentUri
         if (uri == null) {
             val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -829,6 +985,10 @@ class MainActivity : Activity() {
         try {
             val content = contentResolver.openInputStream(uri)
                 ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            currentZipUri = null
+            currentZipEntryName = null
+            currentZipDisplayName = null
+            zipEntryDirty = false
             editor.setText(content)
             currentUri = uri
             fileInfo.text = uri.lastPathSegment ?: "Opened file"

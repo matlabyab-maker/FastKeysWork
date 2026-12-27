@@ -9,8 +9,8 @@ android {
         applicationId = "com.bte.editor"
         minSdk = 23
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.8"
+        versionCode = 7
+        versionName = "1.6"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

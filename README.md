@@ -36,3 +36,7 @@ Do not treat the source as a device-verified release until a successful build an
 
 ## Version 1.8 implementation note
 The previous 1.7 archive contained much of the requested layout but lacked a visible language toggle, so the on-device keyboard could remain in the Latin layout. Version 1.8 adds an FA/EN key that persists the selected language and refreshes key labels. The keyboard remains enabled by default and the editor explicitly requests the system IME to stay hidden.
+
+
+## تغییر چیدمان کلیدها
+دو کلید «اشتراک» و «ماشین‌حساب» از محل بالایی به ردیف اول دکمه‌های پایین منتقل شدند و از همان سبک و اندازهٔ دکمه‌های هم‌ردیف استفاده می‌کنند. هیچ قابلیت دیگری در این مرحله تغییر نکرده است.

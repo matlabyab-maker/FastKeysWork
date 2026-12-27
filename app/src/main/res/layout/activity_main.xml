@@ -58,6 +58,8 @@
         <Button android:id="@+id/undoButton" style="@style/BteBottomButton" android:text="↶" />
         <Button android:id="@+id/redoButton" style="@style/BteBottomButton" android:text="↷" />
         <Button android:id="@+id/findButton" style="@style/BteBottomButton" android:text="⌕" />
+        <Button android:id="@+id/shareButton" style="@style/BteBottomButton" android:text="اشتراک" />
+        <Button android:id="@+id/calculatorButton" style="@style/BteBottomButton" android:text="ماشین‌حساب" />
     </LinearLayout>
     <LinearLayout android:id="@+id/actionRow2" android:layout_width="match_parent" android:layout_height="48dp"
         android:orientation="horizontal" android:background="#EAF0F5" android:padding="2dp">
@@ -66,7 +68,5 @@
         <Button android:id="@+id/settingsButton" style="@style/BteBottomButton" android:text="⚙" />
         <Button android:id="@+id/textSizeButton" style="@style/BteBottomButton" android:text="A↕" />
         <Button android:id="@+id/deleteLineButton" style="@style/BteBottomButton" android:text="⌫" />
-        <Button android:id="@+id/shareButton" style="@style/BteBottomButton" android:text="اشتراک" />
-        <Button android:id="@+id/calculatorButton" style="@style/BteBottomButton" android:text="ماشین‌حساب" />
     </LinearLayout>
 </LinearLayout>

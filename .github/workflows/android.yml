@@ -1,5 +1,7 @@
 name: Android Build
 
+run-name: BTE APK | ${{ github.ref_name }} | ${{ github.sha }}
+
 on:
   push:
     branches: ["**"]
@@ -14,10 +16,10 @@ concurrency:
 
 jobs:
   build:
-    name: Build BTE APK (latest source)
+    name: Build BTE from this commit
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout exact commit
+      - name: Checkout exact source commit
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
@@ -28,12 +30,12 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Gradle
+      - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
 
-      - name: Read app version and identify this build
+      - name: Identify exact app version and source
         id: build_info
         shell: bash
         run: |
@@ -45,8 +47,6 @@ jobs:
           fi
           SHORT_SHA="${GITHUB_SHA::7}"
           BUILD_TAG="BTE-v${VERSION_NAME}-vc${VERSION_CODE}-run${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
-          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
-          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "build_tag=$BUILD_TAG" >> "$GITHUB_OUTPUT"
           {
             echo "Project: BTE"
@@ -59,10 +59,10 @@ jobs:
             echo "Built at (UTC): $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
           } > build-info.txt
 
-      - name: Build debug APK
+      - name: Build APK from clean output
         run: gradle --no-daemon :app:clean :app:assembleDebug
 
-      - name: Rename APK with version, run, and commit
+      - name: Prepare uniquely identified artifact
         env:
           BUILD_TAG: ${{ steps.build_info.outputs.build_tag }}
         run: |
@@ -70,7 +70,7 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk "release/${BUILD_TAG}-debug.apk"
           cp build-info.txt release/build-info.txt
 
-      - name: Upload APK from this exact run
+      - name: Upload artifact from this exact run
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.build_info.outputs.build_tag }}-APK

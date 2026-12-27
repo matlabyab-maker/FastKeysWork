@@ -1,43 +1,45 @@
 # BTE — Android Text Editor
 
-Version: **1.6** (project navigation and editable ZIP archives).
+Version: **1.5** (editor usability and integration update).
 
 ## Implemented in source
-- Added an expandable multi-level project tree. Folders can be expanded and collapsed inline; nested folders remain visible together. Long-press a non-root item for rename/delete actions.
-- Retained the existing project-folder picker, folder navigation, create/rename/delete operations and single-file opening.
-- ZIP text/code entries can now be opened, edited in the editor and saved back into the original archive using the Save button.
-- ZIP rewrite preserves other archive entries and their timestamps/comments while replacing only the selected entry.
-- Added safety limits: source archive up to 64 MB, edited text entry up to 16 MB, and total expanded copied data up to 128 MB. ZIP entry preview remains limited to 2 MB.
-- Version advanced to 1.6 / versionCode 7. GitHub Actions artifact is named `BTE_v1.6-debug-APK` and contains `BTE_v1.6-debug.apk`.
+- Removed the line-number gutter completely; the gutter numbers and punctuation are no longer part of the editing surface or saved document. Go to line remains available without visible line numbers.
+- Replaced the previous reserved blank right-side area with a narrow real scrollbar inset. The editor uses Android's native vertical scrollbar with a thicker orange thumb and no custom line-number view. Smoothness and thumb dragging still require device verification.
+- Added a continuous 0–100 text-size slider.
+- Added Android Open With/Share input handling for text SEND and VIEW intents, plus outgoing Share for the current file or unsaved text.
+- Removed the BTE title/header box.
+- Added live total/selected/unselected word and character counters.
+- Added a two-row optional built-in QWERTY keyboard, with independent Backspace and Enter keys; its visibility is controlled in Settings.
+- Added a basic arithmetic calculator supporting parentheses and +, -, *, /. Results can be inserted into the editor.
+- Added a two-tap Select key to the built-in keyboard: first tap records the starting cursor position; after moving the cursor, the second tap selects the range.
+- Added settings to adjust the height of both bottom action rows.
+- Added compact icon glyphs to the action buttons.
+- Retained project folder management, ZIP read-only preview, Undo/Redo, Find, Replace, syntax colors, font settings, Open/Save and persistent Delete Line mode.
 
-## Retained from earlier versions
-- White editor surface, thick blinking orange caret, native vertical scrollbar styling.
-- Open/Save, Undo/Redo, Find/Replace, Go to line, persistent Delete Line mode.
-- Syntax highlighting, font/text-size settings, two-row action toolbar.
-- Share/Open With integration, live word/character statistics, calculator, optional two-row internal keyboard, Backspace/Enter and Select control.
-
-## Known limitations / pending verification
-- ZIP write-back depends on the selected Android document provider granting write access and supporting truncating output streams. If the provider refuses writing, BTE reports an error; use a writable location/provider.
-- ZIP archives are rewritten when saving; unusual archive metadata, digital signatures and compression settings are not guaranteed to be preserved. Keep a separate backup of important archives before editing.
-- Binary ZIP entries are preserved as data but are not editable in the text editor.
-- The FastKeysWork Select-key issue is a separate keyboard-project task and is not changed by this BTE release.
-- Native scrollbar thumb dragging/smoothness, external Share/Open With flows, project-tree behavior and ZIP write-back need device testing.
+## Not yet verified / not implemented
+- FastKeysWork's separate Select-key behavior is not modified in this BTE package; it remains a separate keyboard-project change. Its current source toggles shift-selection mode on/off, but the reported device issue needs confirmation against the running keyboard.
+- The two-tap Select workflow has not been changed because the intended meaning of the first and second tap (start/end selection versus enable/disable arrow-selection mode) is not unambiguous.
+- Native scrollbar dragging, smooth scrolling, Share/Open With behavior across external apps, keyboard resizing and calculator behavior need Android-device testing.
+- ZIP entries remain read-only; advanced encoding and large-file support remain pending.
 
 ## Build and test status
-- Project archive structure and XML well-formedness were checked after packaging.
-- No Android Gradle build, APK generation, emulator test or physical-device test is claimed: this environment has no configured Android SDK/Gradle installation.
-- GitHub Actions is configured for all branch pushes and manual `workflow_dispatch`; a downloadable APK is available only after a successful workflow run.
+XML files were parsed successfully and the archive layout was inspected. A Gradle executable / Android SDK is not available in this environment, so **no Gradle build, APK, emulator test or physical-device test is claimed**. The GitHub Actions workflow builds the debug APK on all branch pushes and manual dispatch, but the APK exists only after a successful workflow run.
 
-## Build environment
+## Build
 Open the project root in Android Studio with JDK 17, Android Gradle Plugin 8.6.1, Gradle 8.7 and compile SDK 35.
 
+## GitHub Actions artifact
+A successful run uploads **BTE_v1.5-debug-APK**, containing `BTE_v1.5-debug.apk`.
 
-## GitHub Actions build identification
 
-Every push to any branch and every manual `workflow_dispatch` run builds the APK
-from the exact checked-out commit. The artifact name and APK filename include
-the app version, versionCode, GitHub run number, and short commit SHA. The
-artifact also contains `build-info.txt` with the full commit and run details.
-Download the artifact from the newest successful Actions run; do not reuse an
-artifact from an older run. The workflow cleans the app build output before
-assembling the APK.
+## GitHub Actions build identity
+
+The Android Build workflow runs on pushes to every branch and can also be started
+manually with workflow_dispatch. Each successful run creates an APK artifact whose
+name includes the app version, versionCode, GitHub run number, and short commit SHA.
+The artifact also includes build-info.txt with the full commit, branch, run, and
+build timestamp. Download the artifact from the newest successful run; do not reuse
+an artifact from an earlier run.
+
+This workflow change does not claim that a new APK has already been built. A new
+GitHub Actions run must complete successfully after these files are committed.

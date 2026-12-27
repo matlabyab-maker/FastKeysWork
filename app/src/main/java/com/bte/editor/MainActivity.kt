@@ -69,6 +69,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        // The editor must never summon Android's IME while BTE's own keyboard is enabled.
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         editor = findViewById(R.id.editor)
         fileInfo = findViewById(R.id.fileInfo)
         statusText = findViewById(R.id.statusText)
@@ -77,6 +79,7 @@ class MainActivity : Activity() {
         lineNumbers = findViewById(R.id.lineNumbers)
         scrollHandle = findViewById(R.id.scrollHandle)
         internalKeyboard = findViewById(R.id.internalKeyboard)
+        persianKeyboard = preferences.getBoolean("keyboard_persian", true)
         setupInternalKeyboard()
         internalKeyboard.visibility = if (preferences.getBoolean("internal_keyboard", true)) android.view.View.VISIBLE else android.view.View.GONE
         if (internalKeyboard.visibility == android.view.View.VISIBLE) suppressSystemKeyboard()
@@ -235,12 +238,30 @@ class MainActivity : Activity() {
                 val id = resources.getIdentifier("key$ch", "id", packageName)
                 val button = findViewById<Button>(id)
                 val value = if (persianKeyboard) persian[index] else latin[ch] ?: ch.toString().lowercase()
-                button.text = if (persianKeyboard) "$value $ch" else value
-                button.setOnClickListener { insertAtCursor(if (shifted) value.uppercase() else value) }
+                // Keep the active character prominent and show the physical key name beneath it.
+                button.text = if (persianKeyboard) "$value\n$ch" else if (shifted) ch.toString() else value
+                button.contentDescription = if (persianKeyboard) "$value، کلید $ch" else "کلید $ch، $value"
+                button.setOnClickListener { insertAtCursor(if (!persianKeyboard && shifted) value.uppercase() else value) }
             }
         }
         bindLetters()
-        findViewById<Button>(R.id.keyShift).setOnClickListener { shifted = !shifted; statusText.text = if (shifted) "Shift روشن" else "Shift خاموش" }
+        findViewById<Button>(R.id.keyLang).apply {
+            text = if (persianKeyboard) "FA" else "EN"
+            contentDescription = "تغییر زبان فارسی و انگلیسی"
+            setOnClickListener {
+                persianKeyboard = !persianKeyboard
+                preferences.edit().putBoolean("keyboard_persian", persianKeyboard).apply()
+                shifted = false
+                bindLetters()
+                text = if (persianKeyboard) "FA" else "EN"
+                statusText.text = if (persianKeyboard) "کیبورد فارسی" else "کیبورد انگلیسی"
+            }
+        }
+        findViewById<Button>(R.id.keyShift).setOnClickListener {
+            shifted = !shifted
+            bindLetters()
+            statusText.text = if (shifted) "Shift روشن" else "Shift خاموش"
+        }
         listOf(R.id.keyNum1,R.id.keyNum2,R.id.keyNum3,R.id.keyNum4,R.id.keyNum5,R.id.keyNum6,R.id.keyNum7,R.id.keyNum8,R.id.keyNum9,R.id.keyNum0).forEachIndexed { i, id ->
             findViewById<Button>(id).setOnClickListener { insertAtCursor(listOf("۱","۲","۳","۴","۵","۶","۷","۸","۹","۰")[i]) }
         }

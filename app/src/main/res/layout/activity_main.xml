@@ -25,8 +25,8 @@
         android:scrollbars="none" android:fadeScrollbars="false" android:scrollbarSize="24dp" android:scrollbarFadeDuration="0" android:scrollbarAlwaysDrawVerticalTrack="true" android:scrollbarStyle="insideInset"
         android:scrollbarThumbVertical="@drawable/scrollbar_thumb" android:scrollbarTrackVertical="@drawable/scrollbar_track"
         android:textCursorDrawable="@drawable/cursor_orange" android:importantForAutofill="no" />
-    <View android:id="@+id/scrollHandle" android:layout_width="22dp" android:layout_height="64dp"
-        android:layout_gravity="end|top" android:background="@drawable/scrollbar_thumb" android:elevation="5dp" />
+    <View android:id="@+id/scrollHandle" android:layout_width="28dp" android:layout_height="64dp"
+        android:layout_gravity="end|top" android:background="@drawable/scrollbar_thumb" android:elevation="5dp" android:contentDescription="دستگیره کشیدن برای پیمایش متن" />
     </FrameLayout>
     </LinearLayout>
     <LinearLayout android:id="@+id/internalKeyboard" android:layout_width="match_parent"
@@ -45,7 +45,7 @@
             <Button android:id="@+id/keyNum1" style="@style/BteKeyButton" android:text="۱"/><Button android:id="@+id/keyNum2" style="@style/BteKeyButton" android:text="۲"/><Button android:id="@+id/keyNum3" style="@style/BteKeyButton" android:text="۳"/><Button android:id="@+id/keyNum4" style="@style/BteKeyButton" android:text="۴"/><Button android:id="@+id/keyNum5" style="@style/BteKeyButton" android:text="۵"/><Button android:id="@+id/keyNum6" style="@style/BteKeyButton" android:text="۶"/><Button android:id="@+id/keyNum7" style="@style/BteKeyButton" android:text="۷"/><Button android:id="@+id/keyNum8" style="@style/BteKeyButton" android:text="۸"/><Button android:id="@+id/keyNum9" style="@style/BteKeyButton" android:text="۹"/><Button android:id="@+id/keyNum0" style="@style/BteKeyButton" android:text="۰"/>
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="36dp" android:orientation="horizontal">
-            <Button android:id="@+id/keySym1" style="@style/BteKeyButton" android:text="!"/><Button android:id="@+id/keySym2" style="@style/BteKeyButton" android:text="؟"/><Button android:id="@+id/keySym3" style="@style/BteKeyButton" android:text="@"/><Button android:id="@+id/keySym4" style="@style/BteKeyButton" android:text="#"/><Button android:id="@+id/keyComma" style="@style/BteKeyButton" android:text="،"/><Button android:id="@+id/keySpace" style="@style/BteKeyButton" android:layout_weight="4" android:text="فاصله"/><Button android:id="@+id/keyPeriod" style="@style/BteKeyButton" android:text="."/><Button android:id="@+id/keyEnter" style="@style/BteKeyButton" android:text="↵"/><Button android:id="@+id/keySelect" style="@style/BteKeyButton" android:text="انتخاب"/>
+            <Button android:id="@+id/keyLang" style="@style/BteKeyButton" android:text="FA"/><Button android:id="@+id/keySym1" style="@style/BteKeyButton" android:text="!"/><Button android:id="@+id/keySym2" style="@style/BteKeyButton" android:text="؟"/><Button android:id="@+id/keySym3" style="@style/BteKeyButton" android:text="@"/><Button android:id="@+id/keySym4" style="@style/BteKeyButton" android:text="#"/><Button android:id="@+id/keyComma" style="@style/BteKeyButton" android:text="،"/><Button android:id="@+id/keySpace" style="@style/BteKeyButton" android:layout_weight="4" android:text="فاصله"/><Button android:id="@+id/keyPeriod" style="@style/BteKeyButton" android:text="."/><Button android:id="@+id/keyEnter" style="@style/BteKeyButton" android:text="↵"/><Button android:id="@+id/keySelect" style="@style/BteKeyButton" android:text="انتخاب"/>
         </LinearLayout>
     </LinearLayout>
     <TextView android:id="@+id/statusText" android:layout_width="match_parent" android:layout_height="24dp"

@@ -1,0 +1,19 @@
+﻿FastKeysWork — Fixed Text Edition
+
+CURRENT FIXED-TEXT RULE
+- FastKeysWork_Suggested_Texts.txt is the sole bundled suggestion-text repository.
+- Its ALL section contains all unique, non-empty entries imported from the newly supplied Final-texts.txt, preserving first-occurrence order.
+- The three visible fixed suggestion rows are strictly limited to ROW1 = 4 items, ROW2 = 9 items, and ROW3 = 14 items (27 visible fixed suggestions total).
+- The fixed rows are displayed in section order, left-to-right within each row and top-to-bottom across rows.
+- All other legacy fixed suggestion texts are removed from the visible rows.
+- Contextual/dynamic suggestions, imported runtime suggestions, learned vocabulary, custom additions, and historical suggestion lists remain disabled.
+- Existing saved suggestion preferences are overwritten from the fixed repository when it is loaded.
+
+PROJECT STRUCTURE
+- Android application; Kotlin and Java targets are 17.
+- The project ZIP root is the repository root; no wrapper folder is added.
+- Launcher icon and GitHub Actions workflow are retained.
+
+VALIDATION
+- Source ZIP structure and fixed-text repository were inspected.
+- Android build was not run in this environment; build success is not claimed.

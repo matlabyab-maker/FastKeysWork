@@ -264,7 +264,7 @@ class FastKeysImeService : InputMethodService() {
             root.addView(r)
         }
 
-        // Compact suggestion area: four fixed rows are displayed; row four keeps a fixed 25dp height.
+        // Compact suggestion area: four fixed rows are displayed; row four keeps a fixed 26dp height.
         suggestionHighlightViews.clear()
         suggestionMatchStates.clear()
         lastSuggestionPrefix = ""
@@ -276,7 +276,7 @@ class FastKeysImeService : InputMethodService() {
         val suggestionBg = prefs().getInt("appearance_suggestions_bg", Color.WHITE)
         // Requested fixed deep-navy text for every suggestion chip.
         val suggestionText = Color.rgb(8, 24, 76)
-        // The first three fixed suggestion rows share an adjustable height; row four is fixed at 25dp.
+        // The first three fixed suggestion rows share an adjustable height; row four is fixed at 26dp.
         val suggestionBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(suggestionBg)
@@ -424,7 +424,7 @@ class FastKeysImeService : InputMethodService() {
                 addView(contentRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
             }
             suggestionScrolls.add(scroll)
-            val rowHeightDp = if (index == 3) 25 else initialSuggestionRowHeight
+            val rowHeightDp = if (index == 3) 26 else initialSuggestionRowHeight
             val rowParams = LinearLayout.LayoutParams(
                 if (index == 0) 0 else ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(rowHeightDp.toFloat())
@@ -439,12 +439,15 @@ class FastKeysImeService : InputMethodService() {
         suggestionBox.addView(firstSuggestionLine, 0, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(initialSuggestionRowHeight.toFloat())))
         val suggestionFontSize = prefs().getInt("suggestionTextSize", 12).toFloat().coerceIn(8f, 14f)
-        // All four rows are populated from the complete saved project text repository.
+        // The original three fixed rows remain visible. Row four starts empty and is
+        // populated only while the user is typing, from the saved project repository.
+        dynamicSuggestionRow = suggestionRows[3]
+        dynamicSuggestionScroll = suggestionScrolls[3]
         val suggestionRowsOrdered = listOf(
             leftPrioritySuggestionItems(),
             bottomRowSuggestionItems(),
             vocabularyRowSuggestionItems(),
-            savedProjectRowSuggestionItems()
+            emptyList()
         )
         suggestionRowsOrdered.forEachIndexed { rowIndex, items ->
             items.forEachIndexed { suggestionIndex, item ->
@@ -1313,7 +1316,7 @@ class FastKeysImeService : InputMethodService() {
     }
 
     private fun readSuggestionItems(): List<String> {
-        // Keep every approved fixed suggestion, including the fourth row stored in the project file.
+        // Preserve the three original fixed rows; the saved repository is shown dynamically in row four.
         val fixedOnly = (leftPrioritySuggestionItems() + bottomRowSuggestionItems() + vocabularyRowSuggestionItems() + savedProjectRowSuggestionItems())
             .map { it.trim() }
             .filter { it.isNotEmpty() }
@@ -1335,9 +1338,7 @@ class FastKeysImeService : InputMethodService() {
         return before.substring(separator + 1).trim()
     }
 
-    /**
-     * Row four displays the remaining saved project texts from ROW4 at a fixed 25dp height.
-     */
+    /** Row four is blank when idle and shows matching saved-project texts while typing. */
     private fun resetSuggestionScrollPositions() {
         suggestionScrollViews.forEach { scroll ->
             scroll.scrollTo(0, 0)
@@ -1346,8 +1347,61 @@ class FastKeysImeService : InputMethodService() {
         }
     }
 
-    // Fixed-only edition: contextual/dynamic suggestions are intentionally disabled.
-    private fun refreshDynamicSuggestionRow(prefix: String) = Unit
+    private fun refreshDynamicSuggestionRow(prefix: String) {
+        val row = dynamicSuggestionRow ?: return
+        val scroll = dynamicSuggestionScroll ?: return
+        row.removeAllViews()
+        val oldDynamicKeys = suggestionChipLocations.filterValues { it.first === scroll }.keys.toSet()
+        oldDynamicKeys.forEach { key ->
+            suggestionHighlightViews.remove(key)
+            suggestionChipLocations.remove(key)
+            suggestionMatchStates.remove(key)
+        }
+        val query = prefix.trim().lowercase()
+        if (query.isEmpty()) {
+            scroll.scrollTo(0, 0)
+            return
+        }
+        val matches = savedProjectRowSuggestionItems().filter { item ->
+            val normalized = item.lowercase()
+            normalized.contains(query) || normalized.startsWith(query)
+        }.take(80)
+        val bg = prefs().getInt("appearance_suggestions_bg", Color.WHITE)
+        matches.forEach { item ->
+            val chip = TextView(this).apply {
+                text = item
+                contentDescription = item
+                gravity = Gravity.CENTER
+                textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                maxLines = 1
+                includeFontPadding = false
+                isFocusable = false
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 9.5f)
+                setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                setTextColor(Color.rgb(8, 24, 76))
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(dp(5f), 0, dp(5f), 0)
+                minWidth = dp(48f)
+                background = GradientDrawable().apply {
+                    setColor(bg)
+                    cornerRadius = dp(5f).toFloat()
+                    setStroke(dp(1f), Color.rgb(205, 211, 222))
+                }
+                setOnClickListener {
+                    resetSuggestionScrollPositions()
+                    commitSuggestion(item)
+                    row.removeAllViews()
+                    scroll.scrollTo(0, 0)
+                }
+            }
+            row.addView(chip, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+            suggestionHighlightViews[item] = chip
+            suggestionChipLocations[item] = scroll to chip
+        }
+        scroll.scrollTo(0, 0)
+    }
 
     /** Normalize Persian/Arabic spelling and whitespace for global duplicate checks. */
     private fun suggestionDedupKey(value: String): String = value
@@ -1710,7 +1764,7 @@ class FastKeysImeService : InputMethodService() {
             return
         }
         val connection = currentInputConnection ?: return
-        // Local vocabulary learning is disabled: only the approved fixed 20-item groups remain.
+        // Local vocabulary learning is disabled: only the original fixed rows and saved-project suggestion repository are used.
         connection.beginBatchEdit()
         connection.commitText(s, 1)
         connection.endBatchEdit()

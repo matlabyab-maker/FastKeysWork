@@ -23,3 +23,6 @@ VALIDATION
 - Moved the bundled suggestion repository into a standalone XML resource at app/src/main/res/xml/fastkeyswork_suggested_texts.xml.
 - In ROW3, placed «حذفش کن» immediately after «تغییر»; placed «» and () adjacent immediately after «کاهش بده»; removed «پوشه».
 - Set the fourth suggestion row to a fixed height of 28dp; the first three rows retain their adjustable shared height.
+
+
+Latest requested change (2026-12-29): All bundled suggested words and phrases have been removed. The dedicated XML repository fastkeyswork_suggested_texts.xml was deleted, and the IME no longer reads suggestion text from that resource.

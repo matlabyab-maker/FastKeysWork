@@ -1315,21 +1315,8 @@ class FastKeysImeService : InputMethodService() {
         popup.showAsDropDown(anchor, 0, -anchor.height - dp(74f))
     }
 
-    private fun readSuggestionItems(): List<String> {
-        // Preserve the three original fixed rows; the saved repository is shown dynamically in row four.
-        val fixedOnly = (leftPrioritySuggestionItems() + bottomRowSuggestionItems() + vocabularyRowSuggestionItems() + savedProjectRowSuggestionItems())
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .distinctBy { suggestionDedupKey(it) }
-        // Permanently clear persisted custom/recent suggestion data from older editions.
-        prefs().edit()
-            .remove("suggestionRecentLinks")
-            .remove("suggestionAppendedWordsV1Json")
-            .remove("suggestionCustomPositions")
-            .apply()
-        saveSuggestionItems(fixedOnly)
-        return fixedOnly
-    }
+    /** Text repositories were intentionally removed; no bundled suggestion phrases are loaded. */
+    private fun readSuggestionItems(): List<String> = emptyList()
 
     /** Current unfinished token used to filter the fourth, dynamic suggestion strip. */
     private fun currentTypedSuggestionPrefix(): String {
@@ -1417,32 +1404,8 @@ class FastKeysImeService : InputMethodService() {
      * Read the single root-level fixed-text repository.
      * ROW1 through ROW4 are displayed; ALL preserves the complete master list in original order.
      */
-    private fun readSuggestionSection(section: String): List<String> {
-        return try {
-            val parser = resources.getXml(R.xml.fastkeyswork_suggested_texts)
-            val wanted = section.lowercase()
-            val result = mutableListOf<String>()
-            var active = false
-            var event = parser.eventType
-            while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
-                if (event == org.xmlpull.v1.XmlPullParser.START_TAG) {
-                    when (parser.name.lowercase()) {
-                        wanted -> active = true
-                        "item" -> if (active) {
-                            val value = parser.nextText().trim()
-                            if (value.isNotEmpty()) result.add(value)
-                        }
-                    }
-                } else if (event == org.xmlpull.v1.XmlPullParser.END_TAG &&
-                    parser.name.lowercase() == wanted) {
-                    active = false
-                }
-                event = parser.next()
-            }
-            parser.close()
-            result.distinctBy { suggestionDedupKey(it) }
-        } catch (_: Exception) { emptyList() }
-    }
+    /** Fixed suggestion text lists were removed from the project. */
+    private fun readSuggestionSection(section: String): List<String> = emptyList()
 
     private fun readBundledAdditionalSuggestionItems(): List<String> = readSuggestionSection("ALL")
 

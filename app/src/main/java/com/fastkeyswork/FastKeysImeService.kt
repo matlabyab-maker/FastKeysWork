@@ -1417,7 +1417,15 @@ class FastKeysImeService : InputMethodService() {
             }
         }
         try {
-            dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG)
+            // Attach the editor dialog to the active InputMethodService window.
+            // A dialog type alone is insufficient: Android also needs a valid IME token.
+            val imeToken = this@FastKeysImeService.window?.window?.decorView?.windowToken
+            dialog.window?.let { dialogWindow ->
+                val layoutParams = dialogWindow.attributes
+                layoutParams.type = WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG
+                layoutParams.token = imeToken
+                dialogWindow.attributes = layoutParams
+            }
             dialog.show()
         } catch (error: Exception) {
             Toast.makeText(this@FastKeysImeService, "پنجره افزودن متن باز نشد؛ صفحه‌کلید را دوباره باز کنید.", Toast.LENGTH_LONG).show()

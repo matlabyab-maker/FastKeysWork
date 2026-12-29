@@ -1385,47 +1385,39 @@ class FastKeysImeService : InputMethodService() {
                 setPadding(0, dp(8f), 0, 0)
             })
         }
-        try {
-            val dialog = AlertDialog.Builder(this@FastKeysImeService)
-                .setTitle("متن‌های پیشنهادی ردیف چهارم")
-                .setView(content)
-                .setNegativeButton("انصراف", null)
-                .setNeutralButton("پاک‌کردن همه", null)
-                .setPositiveButton("ثبت و جایگزینی", null)
-                .create()
-
-            // This dialog is launched from an InputMethodService, not an Activity.
-            // Attach it to the currently displayed IME window to avoid BadTokenException
-            // on Android builds that reject a regular application dialog token.
-            dialog.window?.apply {
-                setType(WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG)
-                currentInputView?.windowToken?.let { setToken(it) }
-            }
-
-            dialog.setOnShowListener {
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                    try {
-                        val raw = input.text?.toString().orEmpty()
-                        val parsed = parseUserRowFourTexts(raw)
-                        if (raw.isNotBlank() && parsed.isEmpty()) {
-                            Toast.makeText(this@FastKeysImeService, "متن‌ها را داخل علامت‌های « » قرار دهید.", Toast.LENGTH_SHORT).show()
-                        } else {
-                            saveUserRowFourTexts(parsed)
-                            dialog.dismiss()
-                        }
-                    } catch (error: Exception) {
-                        Toast.makeText(this@FastKeysImeService, "ثبت متن‌ها انجام نشد؛ دوباره تلاش کنید.", Toast.LENGTH_LONG).show()
-                    }
-                }
-                dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                    try {
-                        saveUserRowFourTexts(emptyList())
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("متن‌های پیشنهادی ردیف چهارم")
+            .setView(content)
+            .setNegativeButton("انصراف", null)
+            .setNeutralButton("پاک‌کردن همه", null)
+            .setPositiveButton("ثبت و جایگزینی", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                try {
+                    val raw = input.text?.toString().orEmpty()
+                    val parsed = parseUserRowFourTexts(raw)
+                    if (raw.isNotBlank() && parsed.isEmpty()) {
+                        Toast.makeText(this@FastKeysImeService, "متن‌ها را داخل علامت‌های « » قرار دهید.", Toast.LENGTH_SHORT).show()
+                    } else {
+                        saveUserRowFourTexts(parsed)
                         dialog.dismiss()
-                    } catch (error: Exception) {
-                        Toast.makeText(this@FastKeysImeService, "پاک‌کردن متن‌ها انجام نشد.", Toast.LENGTH_LONG).show()
                     }
+                } catch (error: Exception) {
+                    Toast.makeText(this@FastKeysImeService, "ثبت متن‌ها انجام نشد؛ دوباره تلاش کنید.", Toast.LENGTH_LONG).show()
                 }
             }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                try {
+                    saveUserRowFourTexts(emptyList())
+                    dialog.dismiss()
+                } catch (error: Exception) {
+                    Toast.makeText(this@FastKeysImeService, "پاک‌کردن متن‌ها انجام نشد.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        try {
+            dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG)
             dialog.show()
         } catch (error: Exception) {
             Toast.makeText(this@FastKeysImeService, "پنجره افزودن متن باز نشد؛ صفحه‌کلید را دوباره باز کنید.", Toast.LENGTH_LONG).show()

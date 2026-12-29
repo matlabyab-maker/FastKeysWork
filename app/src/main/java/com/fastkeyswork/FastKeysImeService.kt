@@ -264,7 +264,7 @@ class FastKeysImeService : InputMethodService() {
             root.addView(r)
         }
 
-        // Compact suggestion area: four fixed rows are displayed; row four keeps a fixed 26dp height.
+        // Compact suggestion area: four fixed rows are displayed; row four keeps a fixed 28dp height.
         suggestionHighlightViews.clear()
         suggestionMatchStates.clear()
         lastSuggestionPrefix = ""
@@ -276,7 +276,7 @@ class FastKeysImeService : InputMethodService() {
         val suggestionBg = prefs().getInt("appearance_suggestions_bg", Color.WHITE)
         // Requested fixed deep-navy text for every suggestion chip.
         val suggestionText = Color.rgb(8, 24, 76)
-        // The first three fixed suggestion rows share an adjustable height; row four is fixed at 26dp.
+        // The first three fixed suggestion rows share an adjustable height; row four is fixed at 28dp.
         val suggestionBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(suggestionBg)
@@ -424,7 +424,7 @@ class FastKeysImeService : InputMethodService() {
                 addView(contentRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
             }
             suggestionScrolls.add(scroll)
-            val rowHeightDp = if (index == 3) 26 else initialSuggestionRowHeight
+            val rowHeightDp = if (index == 3) 28 else initialSuggestionRowHeight
             val rowParams = LinearLayout.LayoutParams(
                 if (index == 0) 0 else ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(rowHeightDp.toFloat())
@@ -1419,19 +1419,28 @@ class FastKeysImeService : InputMethodService() {
      */
     private fun readSuggestionSection(section: String): List<String> {
         return try {
-            assets.open("FastKeysWork_Suggested_Texts.txt").bufferedReader(Charsets.UTF_8).useLines { lines ->
-                var active = false
-                lines.map { it.trim() }.filter { line ->
-                    when {
-                        line.startsWith("#SECTION:") -> {
-                            active = line.substringAfter("#SECTION:").trim().equals(section, ignoreCase = true)
-                            false
+            val parser = resources.getXml(R.xml.fastkeyswork_suggested_texts)
+            val wanted = section.lowercase()
+            val result = mutableListOf<String>()
+            var active = false
+            var event = parser.eventType
+            while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                if (event == org.xmlpull.v1.XmlPullParser.START_TAG) {
+                    when (parser.name.lowercase()) {
+                        wanted -> active = true
+                        "item" -> if (active) {
+                            val value = parser.nextText().trim()
+                            if (value.isNotEmpty()) result.add(value)
                         }
-                        !active || line.isEmpty() || line.startsWith("#") -> false
-                        else -> true
                     }
-                }.toList().distinctBy { suggestionDedupKey(it) }
+                } else if (event == org.xmlpull.v1.XmlPullParser.END_TAG &&
+                    parser.name.lowercase() == wanted) {
+                    active = false
+                }
+                event = parser.next()
             }
+            parser.close()
+            result.distinctBy { suggestionDedupKey(it) }
         } catch (_: Exception) { emptyList() }
     }
 

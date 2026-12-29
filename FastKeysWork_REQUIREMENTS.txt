@@ -1,9 +1,9 @@
 ﻿FastKeysWork — Fixed Text Edition
 
 CURRENT FIXED-TEXT RULE
-- FastKeysWork_Suggested_Texts.txt is the sole bundled suggestion-text repository.
+- app/src/main/res/xml/fastkeyswork_suggested_texts.xml is the sole bundled suggestion-text repository.
 - Its ALL section contains all unique, non-empty entries imported from the newly supplied Final-texts.txt, preserving first-occurrence order.
-- The three visible fixed suggestion rows are strictly limited to ROW1 = 4 items, ROW2 = 9 items, and ROW3 = 14 items (27 visible fixed suggestions total).
+- The three visible fixed suggestion rows are strictly limited to ROW1 = 3 items, ROW2 = 8 items, and ROW3 = 12 items (23 visible fixed suggestions total).
 - The fixed rows are displayed in section order, left-to-right within each row and top-to-bottom across rows.
 - All other legacy fixed suggestion texts are removed from the visible rows.
 - Contextual/dynamic suggestions, imported runtime suggestions, learned vocabulary, custom additions, and historical suggestion lists remain disabled.
@@ -17,3 +17,9 @@ PROJECT STRUCTURE
 VALIDATION
 - Source ZIP structure and fixed-text repository were inspected.
 - Android build was not run in this environment; build success is not claimed.
+
+
+### Latest requested changes (2026-12-29)
+- Moved the bundled suggestion repository into a standalone XML resource at app/src/main/res/xml/fastkeyswork_suggested_texts.xml.
+- In ROW3, placed «حذفش کن» immediately after «تغییر»; placed «» and () adjacent immediately after «کاهش بده»; removed «پوشه».
+- Set the fourth suggestion row to a fixed height of 28dp; the first three rows retain their adjustable shared height.

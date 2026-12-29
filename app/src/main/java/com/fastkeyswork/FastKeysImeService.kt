@@ -1363,124 +1363,15 @@ class FastKeysImeService : InputMethodService() {
     }
 
     private fun showAddRowFourTextsDialog() {
-        // Use a focusable PopupWindow anchored to the IME view instead of an
-        // application AlertDialog. AlertDialog can briefly appear and then lose
-        // its window token when launched from an InputMethodService.
-        val input = EditText(this).apply {
-            setText(userRowFourTexts().joinToString(" ") { "«$it»" })
-            hint = "نمونه: «متن اول» «متن دوم»"
-            minLines = 3
-            maxLines = 8
-            gravity = Gravity.TOP or Gravity.START
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
-            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-        }
-
-        val title = TextView(this).apply {
-            text = "متن‌های پیشنهادی ردیف چهارم"
-            setTextColor(Color.rgb(16, 43, 101))
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 17f)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
-        }
-        val help = TextView(this).apply {
-            text = "هر متن مستقل را داخل « » قرار دهید؛ می‌توانید چند متن وارد کنید."
-            setTextColor(Color.DKGRAY)
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
-            setPadding(0, dp(7f), 0, dp(4f))
-        }
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12f), dp(8f), dp(12f), dp(10f))
-            background = GradientDrawable().apply {
-                setColor(Color.WHITE)
-                cornerRadius = dp(12f).toFloat()
-                setStroke(dp(1f), Color.rgb(130, 155, 195))
-            }
-            addView(title, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
-            addView(input, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
-            addView(help, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
-        }
-
-        val buttons = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        panel.addView(buttons, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
-
-        val popup = PopupWindow(
-            panel,
-            (resources.displayMetrics.widthPixels - dp(28f)).coerceAtLeast(dp(220f)),
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            true
-        ).apply {
-            isOutsideTouchable = true
-            isFocusable = true
-            inputMethodMode = PopupWindow.INPUT_METHOD_NEEDED
-            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-            setBackgroundDrawable(GradientDrawable().apply { setColor(Color.TRANSPARENT) })
-            elevation = dp(8f).toFloat()
-        }
-
-        fun actionButton(label: String, color: Int, action: () -> Unit) {
-            val button = Button(this).apply {
-                text = label
-                setTextColor(Color.WHITE)
-                setBackgroundColor(color)
-                setOnClickListener { action() }
-                isAllCaps = false
-            }
-            buttons.addView(button, LinearLayout.LayoutParams(
-                0, dp(44f), 1f
-            ).apply { setMargins(dp(3f), dp(4f), dp(3f), 0) })
-        }
-
-        actionButton("انصراف", Color.GRAY) { popup.dismiss() }
-        actionButton("پاک‌کردن همه", Color.rgb(170, 65, 65)) {
-            try {
-                saveUserRowFourTexts(emptyList())
-                popup.dismiss()
-            } catch (_: Exception) {
-                Toast.makeText(this@FastKeysImeService, "پاک‌کردن متن‌ها انجام نشد.", Toast.LENGTH_LONG).show()
-            }
-        }
-        actionButton("ثبت", Color.rgb(35, 115, 75)) {
-            try {
-                val raw = input.text?.toString().orEmpty()
-                val parsed = parseUserRowFourTexts(raw)
-                if (raw.isNotBlank() && parsed.isEmpty()) {
-                    Toast.makeText(this@FastKeysImeService, "متن‌ها را داخل علامت‌های « » قرار دهید.", Toast.LENGTH_SHORT).show()
-                } else {
-                    saveUserRowFourTexts(parsed)
-                    popup.dismiss()
-                }
-            } catch (_: Exception) {
-                Toast.makeText(this@FastKeysImeService, "ثبت متن‌ها انجام نشد؛ دوباره تلاش کنید.", Toast.LENGTH_LONG).show()
-            }
-        }
-
+        // Text entry is delegated to a normal Activity so Android can provide
+        // the selected IME as the editor's keyboard. A popup hosted by an
+        // InputMethodService cannot reliably summon a second soft keyboard.
         try {
-            val anchor = dynamicSuggestionRow?.getChildAt(0)
-            if (anchor != null && anchor.isAttachedToWindow) {
-                popup.showAtLocation(anchor, Gravity.CENTER, 0, 0)
-                input.requestFocus()
-                input.post { input.requestFocus(); popup.update() }
-            } else {
-                Toast.makeText(this, "صفحه‌کلید هنوز آماده نیست؛ دوباره + را بزنید.", Toast.LENGTH_SHORT).show()
-            }
+            val intent = android.content.Intent(this, RowFourTextsActivity::class.java)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
         } catch (_: Exception) {
-            popup.dismiss()
-            Toast.makeText(this, "پنجره افزودن متن باز نشد؛ دوباره تلاش کنید.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "صفحهٔ ویرایش متن‌ها باز نشد؛ دوباره تلاش کنید.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -2015,6 +1906,11 @@ class FastKeysImeService : InputMethodService() {
         repeatTask = task; handler.postDelayed(task, 250)
     }
     private fun stopRepeat() { repeatTask?.let { handler.removeCallbacks(it) }; repeatTask = null }
+
+    override fun onStartInputView(info: android.view.inputmethod.EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        refreshDynamicSuggestionRow("")
+    }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         stopRepeat()

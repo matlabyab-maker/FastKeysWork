@@ -12,6 +12,12 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <activity
+            android:name=".RowFourTextsActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.Light.Dialog.NoActionBar"
+            android:windowSoftInputMode="stateAlwaysVisible|adjustResize"
+            android:configChanges="keyboardHidden|orientation|screenSize" />
         <service
             android:name=".FastKeysImeService"
             android:label="FastKeysWork"

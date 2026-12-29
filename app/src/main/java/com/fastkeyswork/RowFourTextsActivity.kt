@@ -133,6 +133,7 @@ class RowFourTextsActivity : Activity() {
             .map { it.groupValues[1].trim() }
             .filter { it.isNotEmpty() }
             .distinctBy { it.replace(Regex("\\s+"), " ").trim().replace('ي', 'ی').replace('ك', 'ک').lowercase() }
+            .toList()
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt().coerceAtLeast(1)
 }

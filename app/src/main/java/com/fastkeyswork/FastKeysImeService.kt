@@ -1405,9 +1405,41 @@ class FastKeysImeService : InputMethodService() {
      * ROW1 through ROW4 are displayed; ALL preserves the complete master list in original order.
      */
     /** Fixed suggestion text lists were removed from the project. */
-    private fun readSuggestionSection(section: String): List<String> = emptyList()
+    /** The original left-side fixed texts are kept directly in code; no external text repository is used. */
+    private fun readSuggestionSection(section: String): List<String> = when (section) {
+        "ROW1" -> listOf(
+            "پروژه این ساختار را بیار برای دانلود",
+            "ادامه این پروژه اگر ممکنه لطفاً 🦾🌹",
+            "موارد تازه برای پیگیری در این پروژه :"
+        )
+        "ROW2" -> listOf(
+            "پاسخ Cloudflare :",
+            "پاسخ کدنویس Chat 4",
+            "لطفاً درستش کن",
+            "خطاهای این ورژن :",
+            "توضیح و کدخواهی کن",
+            "قرار بده",
+            "انجام بده",
+            "ابزارت درست شد ؟"
+        )
+        "ROW3" -> listOf(
+            "پروژه",
+            "تذکر :",
+            "[قطعی]",
+            "پیشنهاد",
+            "تغییر",
+            "حذفش کن",
+            "آیا",
+            "کدخواهی",
+            "افزایش بده",
+            "کاهش بده",
+            "«»",
+            "()"
+        )
+        else -> emptyList()
+    }
 
-    private fun readBundledAdditionalSuggestionItems(): List<String> = readSuggestionSection("ALL")
+    private fun readBundledAdditionalSuggestionItems(): List<String> = emptyList()
 
     /** Legacy migration helper retained for compatibility with older preference data. */
     private fun appendedSuggestionItems(): List<String> = try {

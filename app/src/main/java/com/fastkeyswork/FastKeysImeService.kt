@@ -264,7 +264,7 @@ class FastKeysImeService : InputMethodService() {
             root.addView(r)
         }
 
-        // Compact suggestion area: only the three fixed rows are displayed.
+        // Compact suggestion area: four fixed rows are displayed; row four keeps a fixed 25dp height.
         suggestionHighlightViews.clear()
         suggestionMatchStates.clear()
         lastSuggestionPrefix = ""
@@ -276,13 +276,13 @@ class FastKeysImeService : InputMethodService() {
         val suggestionBg = prefs().getInt("appearance_suggestions_bg", Color.WHITE)
         // Requested fixed deep-navy text for every suggestion chip.
         val suggestionText = Color.rgb(8, 24, 76)
-        // All three fixed suggestion rows share one height.
+        // The first three fixed suggestion rows share an adjustable height; row four is fixed at 25dp.
         val suggestionBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(suggestionBg)
         }
-        // Only the three fixed suggestion rows are created.
-        val suggestionRows = listOf(row(), row(), row()).onEach {
+        // Four fixed suggestion rows are created; the fourth contains the remaining saved project texts.
+        val suggestionRows = listOf(row(), row(), row(), row()).onEach {
             it.layoutDirection = View.LAYOUT_DIRECTION_LTR
             it.gravity = Gravity.START or Gravity.CENTER_VERTICAL
             it.isFocusable = false
@@ -371,10 +371,9 @@ class FastKeysImeService : InputMethodService() {
                     val scalePercent = (progress.coerceIn(0, 100) + 50).coerceIn(50, 150)
                     val scaleFactor = scalePercent / 100f
                     val heightDp = (25f * scaleFactor).toInt().coerceIn(13, 38)
-                    valueLabel.text = "ارتفاع هر سه ردیف ثابت: ${heightDp}dp"
-                    suggestionScrolls.forEachIndexed { index, scroll ->
-                        val rowHeightDp = heightDp
-                        scroll.layoutParams = scroll.layoutParams.apply { height = dp(rowHeightDp.toFloat()) }
+                    valueLabel.text = "ارتفاع سه ردیف اول: ${heightDp}dp"
+                    suggestionScrolls.take(3).forEach { scroll ->
+                        scroll.layoutParams = scroll.layoutParams.apply { height = dp(heightDp.toFloat()) }
                     }
                     firstSuggestionLine.layoutParams = firstSuggestionLine.layoutParams.apply {
                         height = dp(heightDp.toFloat())
@@ -425,7 +424,7 @@ class FastKeysImeService : InputMethodService() {
                 addView(contentRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
             }
             suggestionScrolls.add(scroll)
-            val rowHeightDp = initialSuggestionRowHeight
+            val rowHeightDp = if (index == 3) 25 else initialSuggestionRowHeight
             val rowParams = LinearLayout.LayoutParams(
                 if (index == 0) 0 else ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(rowHeightDp.toFloat())
@@ -440,11 +439,12 @@ class FastKeysImeService : InputMethodService() {
         suggestionBox.addView(firstSuggestionLine, 0, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(initialSuggestionRowHeight.toFloat())))
         val suggestionFontSize = prefs().getInt("suggestionTextSize", 12).toFloat().coerceIn(8f, 14f)
-        // All three rows are populated only from the approved fixed-text sections.
+        // All four rows are populated from the complete saved project text repository.
         val suggestionRowsOrdered = listOf(
             leftPrioritySuggestionItems(),
             bottomRowSuggestionItems(),
-            vocabularyRowSuggestionItems()
+            vocabularyRowSuggestionItems(),
+            savedProjectRowSuggestionItems()
         )
         suggestionRowsOrdered.forEachIndexed { rowIndex, items ->
             items.forEachIndexed { suggestionIndex, item ->
@@ -463,7 +463,7 @@ class FastKeysImeService : InputMethodService() {
                 isFocusable = false
                 isFocusableInTouchMode = false
                 includeFontPadding = false
-                // Keep the three fixed keyboard suggestion rows at their normal configured text color.
+                // Keep all four fixed keyboard suggestion rows at their normal configured text color.
                 // The requested faint predictive text belongs inside the target editor field,
                 // not on these keyboard suggestion chips.
                 // Short labels use more of the available chip space; long phrases
@@ -497,7 +497,7 @@ class FastKeysImeService : InputMethodService() {
                     setStroke(dp(1f), Color.rgb(205, 211, 222))
                 }
                 setPadding(dp(5f), 0, dp(5f), 0)
-                // Every chip, in all three fixed rows, is at least as wide as
+                // Every chip, in all four fixed rows, is at least as wide as
                 // the visible label «تاریخچه» at this chip's own text size.
                 val historyWidthPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     setTextSize(11.5f * resources.displayMetrics.scaledDensity)
@@ -1313,9 +1313,8 @@ class FastKeysImeService : InputMethodService() {
     }
 
     private fun readSuggestionItems(): List<String> {
-        // Fixed-only edition: discard all legacy, imported, learned, and external suggestions.
-        // The three fixed rows are the sole authoritative suggestion repository.
-        val fixedOnly = (leftPrioritySuggestionItems() + bottomRowSuggestionItems() + vocabularyRowSuggestionItems())
+        // Keep every approved fixed suggestion, including the fourth row stored in the project file.
+        val fixedOnly = (leftPrioritySuggestionItems() + bottomRowSuggestionItems() + vocabularyRowSuggestionItems() + savedProjectRowSuggestionItems())
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinctBy { suggestionDedupKey(it) }
@@ -1337,8 +1336,7 @@ class FastKeysImeService : InputMethodService() {
     }
 
     /**
-     * Populate row four with every matching item from the complete local repository.
-     * Shorter labels are placed first (left-to-right); no arbitrary result cap is applied.
+     * Row four displays the remaining saved project texts from ROW4 at a fixed 25dp height.
      */
     private fun resetSuggestionScrollPositions() {
         suggestionScrollViews.forEach { scroll ->
@@ -1363,7 +1361,7 @@ class FastKeysImeService : InputMethodService() {
 
     /**
      * Read the single root-level fixed-text repository.
-     * Only ROW1/ROW2/ROW3 are used; ALL is a duplicate master section of those same fixed entries.
+     * ROW1 through ROW4 are displayed; ALL preserves the complete master list in original order.
      */
     private fun readSuggestionSection(section: String): List<String> {
         return try {
@@ -1385,7 +1383,7 @@ class FastKeysImeService : InputMethodService() {
 
     private fun readBundledAdditionalSuggestionItems(): List<String> = readSuggestionSection("ALL")
 
-    /** Only the entries newly appended by the migration are distributed among the three rows. */
+    /** Legacy migration helper retained for compatibility with older preference data. */
     private fun appendedSuggestionItems(): List<String> = try {
         val raw = prefs().getString("suggestionAppendedWordsV1Json", "[]") ?: "[]"
         val array = org.json.JSONArray(raw)
@@ -1395,6 +1393,8 @@ class FastKeysImeService : InputMethodService() {
 
     private fun vocabularyRowSuggestionItems(): List<String> = readSuggestionSection("ROW3")
 
+    private fun savedProjectRowSuggestionItems(): List<String> = readSuggestionSection("ROW4")
+
     private fun bottomRowSuggestionItems(): List<String> = readSuggestionSection("ROW2")
 
     private fun leftPrioritySuggestionItems(): List<String> = readSuggestionSection("ROW1")
@@ -1402,7 +1402,7 @@ class FastKeysImeService : InputMethodService() {
     private fun prioritySuggestionItems(): List<String> = leftPrioritySuggestionItems()
 
     private fun defaultSuggestionItems(): List<String> =
-        (leftPrioritySuggestionItems() + bottomRowSuggestionItems() + vocabularyRowSuggestionItems())
+        (leftPrioritySuggestionItems() + bottomRowSuggestionItems() + vocabularyRowSuggestionItems() + savedProjectRowSuggestionItems())
             .distinctBy { suggestionDedupKey(it) }
 
     private fun saveSuggestionItems(items: List<String>) {
@@ -1420,8 +1420,9 @@ class FastKeysImeService : InputMethodService() {
         val priority = leftPrioritySuggestionItems().filter { it in items }
         val lower = bottomRowSuggestionItems().filter { it in items }
         val vocabulary = vocabularyRowSuggestionItems().filter { it in items }
-        val upper = items.filterNot { it in priority || it in lower || it in vocabulary }
-        return priority + upper + lower + vocabulary
+        val saved = savedProjectRowSuggestionItems().filter { it in items }
+        val upper = items.filterNot { it in priority || it in lower || it in vocabulary || it in saved }
+        return priority + upper + lower + vocabulary + saved
     }
 
     private val suggestionFileName = "FastKeysWork_Suggested_Texts.txt"

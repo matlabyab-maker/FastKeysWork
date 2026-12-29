@@ -1,6 +1,7 @@
 package com.fastkeyswork
 
 import android.inputmethodservice.InputMethodService
+import android.app.AlertDialog
 import android.graphics.Color
 import android.content.ContentValues
 import android.net.Uri
@@ -19,6 +20,7 @@ import android.view.ViewGroup
 import android.view.inputmethod.InputConnection
 import android.text.InputType
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.HorizontalScrollView
 import android.widget.PopupWindow
@@ -264,7 +266,7 @@ class FastKeysImeService : InputMethodService() {
             root.addView(r)
         }
 
-        // Compact suggestion area: three fixed-text rows plus an intentionally empty fourth row (26dp).
+        // Compact suggestion area: three original fixed-text rows plus the user-managed fourth row.
         suggestionHighlightViews.clear()
         suggestionMatchStates.clear()
         lastSuggestionPrefix = ""
@@ -276,12 +278,12 @@ class FastKeysImeService : InputMethodService() {
         val suggestionBg = prefs().getInt("appearance_suggestions_bg", Color.WHITE)
         // Requested fixed deep-navy text for every suggestion chip.
         val suggestionText = Color.rgb(8, 24, 76)
-        // The first three fixed suggestion rows share an adjustable height; row four is fixed at 26dp.
+        // The first three fixed suggestion rows share an adjustable height; row four is fixed at 28dp.
         val suggestionBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(suggestionBg)
         }
-        // Four suggestion rows are created; row four is intentionally empty in the normal state.
+        // Four suggestion rows are created; the fourth is populated only by the user.
         val suggestionRows = listOf(row(), row(), row(), row()).onEach {
             it.layoutDirection = View.LAYOUT_DIRECTION_LTR
             it.gravity = Gravity.START or Gravity.CENTER_VERTICAL
@@ -424,7 +426,7 @@ class FastKeysImeService : InputMethodService() {
                 addView(contentRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
             }
             suggestionScrolls.add(scroll)
-            val rowHeightDp = if (index == 3) 26 else initialSuggestionRowHeight
+            val rowHeightDp = if (index == 3) 28 else initialSuggestionRowHeight
             val rowParams = LinearLayout.LayoutParams(
                 if (index == 0) 0 else ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(rowHeightDp.toFloat())
@@ -439,7 +441,8 @@ class FastKeysImeService : InputMethodService() {
         suggestionBox.addView(firstSuggestionLine, 0, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(initialSuggestionRowHeight.toFloat())))
         val suggestionFontSize = prefs().getInt("suggestionTextSize", 12).toFloat().coerceIn(8f, 14f)
-        // Row four remains empty in the normal state; only the three original fixed-text rows are populated.
+        // The original three fixed rows remain visible. Row four is managed by the user
+        // through the plus button and contains only explicitly delimited phrases.
         dynamicSuggestionRow = suggestionRows[3]
         dynamicSuggestionScroll = suggestionScrolls[3]
         val suggestionRowsOrdered = listOf(
@@ -1315,23 +1318,96 @@ class FastKeysImeService : InputMethodService() {
         popup.showAsDropDown(anchor, 0, -anchor.height - dp(74f))
     }
 
-    /** No extra suggestion repository is used; the fourth row is empty by default. */
+    /** Text repositories were intentionally removed; no bundled suggestion phrases are loaded. */
     private fun readSuggestionItems(): List<String> = emptyList()
 
-    /** Current unfinished token used to filter the fourth, dynamic suggestion strip. */
+    /** Current unfinished token used by the existing fixed-text highlight update flow. */
     private fun currentTypedSuggestionPrefix(): String {
         val before = currentInputConnection?.getTextBeforeCursor(120, 0)?.toString().orEmpty().trimEnd()
         val separator = before.indexOfLast { it.isWhitespace() }
         return before.substring(separator + 1).trim()
     }
 
-    /** Row four is intentionally left empty in the normal state. */
+    /** Row four contains user-created, guillemet-delimited phrases until replaced. */
     private fun resetSuggestionScrollPositions() {
         suggestionScrollViews.forEach { scroll ->
             scroll.scrollTo(0, 0)
             scroll.post { scroll.scrollTo(0, 0); scroll.fullScroll(View.FOCUS_LEFT) }
             scroll.postDelayed({ scroll.scrollTo(0, 0); scroll.fullScroll(View.FOCUS_LEFT) }, 80L)
         }
+    }
+
+    /** Extract every independent phrase enclosed in «...»; text outside delimiters is ignored. */
+    private fun parseUserRowFourTexts(raw: String): List<String> =
+        Regex("«(.*?)»", setOf(RegexOption.DOT_MATCHES_ALL))
+            .findAll(raw)
+            .map { it.groupValues[1].trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { suggestionDedupKey(it) }
+            .toList()
+
+    private fun userRowFourTexts(): List<String> = try {
+        val raw = prefs().getString("userRowFourTextsV1Json", "[]") ?: "[]"
+        val array = org.json.JSONArray(raw)
+        (0 until array.length()).mapNotNull { index ->
+            array.optString(index).trim().takeIf { it.isNotEmpty() }
+        }
+    } catch (_: Exception) { emptyList() }
+
+    private fun saveUserRowFourTexts(items: List<String>) {
+        val array = org.json.JSONArray()
+        items.forEach { array.put(it) }
+        prefs().edit().putString("userRowFourTextsV1Json", array.toString()).apply()
+        refreshDynamicSuggestionRow("")
+    }
+
+    private fun showAddRowFourTextsDialog() {
+        val input = EditText(this).apply {
+            setText(userRowFourTexts().joinToString(" ") { "«$it»" })
+            hint = "نمونه: «متن اول» «متن دوم»"
+            minLines = 3
+            maxLines = 8
+            gravity = Gravity.TOP or Gravity.START
+            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20f), dp(8f), dp(20f), 0)
+            addView(input, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            addView(TextView(this@FastKeysImeService).apply {
+                text = "هر متن مستقل را داخل « » قرار دهید؛ می‌توانید چند متن وارد کنید. متن‌های بیرون از این علامت‌ها نادیده گرفته می‌شوند."
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(Color.DKGRAY)
+                setPadding(0, dp(8f), 0, 0)
+            })
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("متن‌های پیشنهادی ردیف چهارم")
+            .setView(content)
+            .setNegativeButton("انصراف", null)
+            .setNeutralButton("پاک‌کردن همه", null)
+            .setPositiveButton("ثبت و جایگزینی", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val raw = input.text.toString()
+                val parsed = parseUserRowFourTexts(raw)
+                if (raw.isNotBlank() && parsed.isEmpty()) {
+                    Toast.makeText(this, "متن‌ها را داخل علامت‌های « » قرار دهید.", Toast.LENGTH_SHORT).show()
+                } else {
+                    saveUserRowFourTexts(parsed)
+                    dialog.dismiss()
+                }
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                saveUserRowFourTexts(emptyList())
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
     }
 
     private fun refreshDynamicSuggestionRow(prefix: String) {
@@ -1344,11 +1420,27 @@ class FastKeysImeService : InputMethodService() {
             suggestionChipLocations.remove(key)
             suggestionMatchStates.remove(key)
         }
-        val query = prefix.trim().lowercase()
-        // No additional row-four suggestions are bundled or displayed.
-        val matches = emptyList<String>()
         val bg = prefs().getInt("appearance_suggestions_bg", Color.WHITE)
-        matches.forEach { item ->
+        val addChip = TextView(this).apply {
+            text = "+"
+            contentDescription = "افزودن متن پیشنهادی به ردیف چهارم"
+            gravity = Gravity.CENTER
+            textDirection = View.TEXT_DIRECTION_LTR
+            includeFontPadding = false
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 20f)
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(Color.rgb(8, 24, 76))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(232, 241, 255))
+                cornerRadius = dp(5f).toFloat()
+                setStroke(dp(1f), Color.rgb(130, 155, 195))
+            }
+            setOnClickListener { showAddRowFourTextsDialog() }
+        }
+        row.addView(addChip, LinearLayout.LayoutParams(dp(34f), ViewGroup.LayoutParams.MATCH_PARENT).apply {
+            setMargins(dp(2f), 0, dp(3f), 0)
+        })
+        userRowFourTexts().take(80).forEach { item ->
             val chip = TextView(this).apply {
                 text = item
                 contentDescription = item
@@ -1371,15 +1463,11 @@ class FastKeysImeService : InputMethodService() {
                 setOnClickListener {
                     resetSuggestionScrollPositions()
                     commitSuggestion(item)
-                    row.removeAllViews()
-                    scroll.scrollTo(0, 0)
                 }
             }
             row.addView(chip, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT
-            ))
-            suggestionHighlightViews[item] = chip
-            suggestionChipLocations[item] = scroll to chip
+            ).apply { setMargins(dp(1f), 0, dp(1f), 0) })
         }
         scroll.scrollTo(0, 0)
     }
@@ -1445,7 +1533,7 @@ class FastKeysImeService : InputMethodService() {
 
     private fun vocabularyRowSuggestionItems(): List<String> = readSuggestionSection("ROW3")
 
-    private fun savedProjectRowSuggestionItems(): List<String> = emptyList()
+    private fun savedProjectRowSuggestionItems(): List<String> = readSuggestionSection("ROW4")
 
     private fun bottomRowSuggestionItems(): List<String> = readSuggestionSection("ROW2")
 
@@ -1454,7 +1542,7 @@ class FastKeysImeService : InputMethodService() {
     private fun prioritySuggestionItems(): List<String> = leftPrioritySuggestionItems()
 
     private fun defaultSuggestionItems(): List<String> =
-        (leftPrioritySuggestionItems() + bottomRowSuggestionItems() + vocabularyRowSuggestionItems())
+        (leftPrioritySuggestionItems() + bottomRowSuggestionItems() + vocabularyRowSuggestionItems() + savedProjectRowSuggestionItems())
             .distinctBy { suggestionDedupKey(it) }
 
     private fun saveSuggestionItems(items: List<String>) {

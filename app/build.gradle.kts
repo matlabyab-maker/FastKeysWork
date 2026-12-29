@@ -18,15 +18,3 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 }
-
-
-// Keep the single source file at the project root and copy only that file
-// into Android assets before resource processing/building.
-tasks.register<Copy>("copySuggestionRepository") {
-    from(rootProject.file("FastKeysWork_Suggested_Texts.txt"))
-    into(layout.projectDirectory.dir("src/main/assets"))
-}
-
-tasks.named("preBuild").configure {
-    dependsOn("copySuggestionRepository")
-}

@@ -17,11 +17,5 @@ VALIDATION
 - Restored the three fixed rows in source code and checked the ZIP structure.
 - Android Gradle build was not run in this environment; build success is not claimed.
 
-LATEST CHANGE (2026-12-29)
-- Set the fourth suggestion row to a fixed height of 26dp. The first three rows retain their adjustable shared height.
 
-
-Row 4 suggestions: Added app/src/main/assets/FastKeysWork_Row4_Suggestions.txt. Unique source entries are shown in row four while idle and filtered as the user types. Duplicate entries are removed, and the original first three rows remain fixed. Row 4 height remains 26dp.
-
-
-Latest correction (2026-12-29): Remove all additional/project suggestion entries and their bundled Row 4 text asset. Keep only the original fixed texts in rows 1–3. Row 4 must be empty in the normal state; it is not populated with fixed or bundled suggestions. Row 4 height remains 26dp.
+قابلیت پیگیری/پیاده‌سازی‌شده در این نسخه: ردیف چهارم مدیریت‌شده توسط کاربر؛ دکمهٔ + پنجرهٔ ورود متن را باز می‌کند؛ هر متن داخل « » به‌صورت یک گزینهٔ مستقل استخراج می‌شود؛ چند متن با چند جفت علامت قابل ورود است؛ متن‌های خارج از علامت‌ها نادیده گرفته می‌شوند؛ ثبت، متن‌های قبلی ردیف چهارم را جایگزین می‌کند؛ فهرست در SharedPreferences ذخیره می‌شود تا زمان تغییر بعدی باقی بماند؛ گزینهٔ پاک‌کردن همه نیز وجود دارد. سه ردیف ثابت اصلی بدون تغییر باقی می‌مانند.

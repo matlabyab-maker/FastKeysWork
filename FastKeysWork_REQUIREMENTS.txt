@@ -22,3 +22,6 @@ LATEST CHANGE (2026-12-29)
 
 
 Row 4 suggestions: Added app/src/main/assets/FastKeysWork_Row4_Suggestions.txt. Unique source entries are shown in row four while idle and filtered as the user types. Duplicate entries are removed, and the original first three rows remain fixed. Row 4 height remains 26dp.
+
+
+Latest correction (2026-12-29): Remove all additional/project suggestion entries and their bundled Row 4 text asset. Keep only the original fixed texts in rows 1–3. Row 4 must be empty in the normal state; it is not populated with fixed or bundled suggestions. Row 4 height remains 26dp.

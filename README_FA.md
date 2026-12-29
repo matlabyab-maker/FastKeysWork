@@ -355,3 +355,10 @@ FastKeysWork واژه‌های فارسی و انگلیسی را که کاربر
 
 
 Row 4 suggestions: Added app/src/main/assets/FastKeysWork_Row4_Suggestions.txt. Unique source entries are shown in row four while idle and filtered as the user types. Duplicate entries are removed, and the original first three rows remain fixed. Row 4 height remains 26dp.
+
+
+## اصلاح نهایی ردیف چهارم (۲۰۲۶-۱۲-۲۹)
+- تمام پیشنهادهای اضافی و فایل متنی مربوط به آن‌ها حذف شدند.
+- فقط متن‌های ثابت اصلی سه ردیف اول باقی می‌مانند.
+- ردیف چهارم در حالت عادی کاملاً خالی است و هیچ متن ثابتی در آن قرار نمی‌گیرد.
+- ارتفاع ردیف چهارم ۲۶dp باقی می‌ماند.

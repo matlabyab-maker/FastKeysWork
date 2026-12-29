@@ -264,7 +264,7 @@ class FastKeysImeService : InputMethodService() {
             root.addView(r)
         }
 
-        // Compact suggestion area: four fixed rows are displayed; row four keeps a fixed 26dp height.
+        // Compact suggestion area: three fixed-text rows plus an intentionally empty fourth row (26dp).
         suggestionHighlightViews.clear()
         suggestionMatchStates.clear()
         lastSuggestionPrefix = ""
@@ -281,7 +281,7 @@ class FastKeysImeService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(suggestionBg)
         }
-        // Four fixed suggestion rows are created; the fourth contains the remaining saved project texts.
+        // Four suggestion rows are created; row four is intentionally empty in the normal state.
         val suggestionRows = listOf(row(), row(), row(), row()).onEach {
             it.layoutDirection = View.LAYOUT_DIRECTION_LTR
             it.gravity = Gravity.START or Gravity.CENTER_VERTICAL
@@ -439,7 +439,7 @@ class FastKeysImeService : InputMethodService() {
         suggestionBox.addView(firstSuggestionLine, 0, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(initialSuggestionRowHeight.toFloat())))
         val suggestionFontSize = prefs().getInt("suggestionTextSize", 12).toFloat().coerceIn(8f, 14f)
-        // Row four displays the unique project suggestion list while idle and filters it while typing.
+        // Row four remains empty in the normal state; only the three original fixed-text rows are populated.
         dynamicSuggestionRow = suggestionRows[3]
         dynamicSuggestionScroll = suggestionScrolls[3]
         val suggestionRowsOrdered = listOf(
@@ -1315,16 +1315,8 @@ class FastKeysImeService : InputMethodService() {
         popup.showAsDropDown(anchor, 0, -anchor.height - dp(74f))
     }
 
-    /** Row-four suggestions are stored as one UTF-8 line-per-item file in app assets. */
-    private fun readSuggestionItems(): List<String> = try {
-        assets.open("FastKeysWork_Row4_Suggestions.txt").bufferedReader(Charsets.UTF_8).useLines { lines ->
-            val seen = mutableSetOf<String>()
-            lines.map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .filter { seen.add(suggestionDedupKey(it)) }
-                .toList()
-        }
-    } catch (_: Exception) { emptyList() }
+    /** No extra suggestion repository is used; the fourth row is empty by default. */
+    private fun readSuggestionItems(): List<String> = emptyList()
 
     /** Current unfinished token used to filter the fourth, dynamic suggestion strip. */
     private fun currentTypedSuggestionPrefix(): String {
@@ -1333,7 +1325,7 @@ class FastKeysImeService : InputMethodService() {
         return before.substring(separator + 1).trim()
     }
 
-    /** Row four shows all saved suggestions when idle and matching items while typing. */
+    /** Row four is intentionally left empty in the normal state. */
     private fun resetSuggestionScrollPositions() {
         suggestionScrollViews.forEach { scroll ->
             scroll.scrollTo(0, 0)
@@ -1353,9 +1345,8 @@ class FastKeysImeService : InputMethodService() {
             suggestionMatchStates.remove(key)
         }
         val query = prefix.trim().lowercase()
-        val matches = savedProjectRowSuggestionItems().filter { item ->
-            query.isEmpty() || item.lowercase().contains(query)
-        }.take(120)
+        // No additional row-four suggestions are bundled or displayed.
+        val matches = emptyList<String>()
         val bg = prefs().getInt("appearance_suggestions_bg", Color.WHITE)
         matches.forEach { item ->
             val chip = TextView(this).apply {
@@ -1454,11 +1445,7 @@ class FastKeysImeService : InputMethodService() {
 
     private fun vocabularyRowSuggestionItems(): List<String> = readSuggestionSection("ROW3")
 
-    private fun savedProjectRowSuggestionItems(): List<String> = readSuggestionItems()
-        .filterNot { candidate ->
-            (leftPrioritySuggestionItems() + bottomRowSuggestionItems() + vocabularyRowSuggestionItems())
-                .any { suggestionDedupKey(it) == suggestionDedupKey(candidate) }
-        }
+    private fun savedProjectRowSuggestionItems(): List<String> = emptyList()
 
     private fun bottomRowSuggestionItems(): List<String> = readSuggestionSection("ROW2")
 
@@ -1467,7 +1454,7 @@ class FastKeysImeService : InputMethodService() {
     private fun prioritySuggestionItems(): List<String> = leftPrioritySuggestionItems()
 
     private fun defaultSuggestionItems(): List<String> =
-        (leftPrioritySuggestionItems() + bottomRowSuggestionItems() + vocabularyRowSuggestionItems() + savedProjectRowSuggestionItems())
+        (leftPrioritySuggestionItems() + bottomRowSuggestionItems() + vocabularyRowSuggestionItems())
             .distinctBy { suggestionDedupKey(it) }
 
     private fun saveSuggestionItems(items: List<String>) {

@@ -1437,7 +1437,7 @@ class FastKeysImeService : InputMethodService() {
                 text = label
                 setTextColor(Color.WHITE)
                 setBackgroundColor(color)
-                setOnClickListener(action)
+                setOnClickListener { action() }
                 isAllCaps = false
             }
             buttons.addView(button, LinearLayout.LayoutParams(

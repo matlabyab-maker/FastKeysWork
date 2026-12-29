@@ -1363,72 +1363,124 @@ class FastKeysImeService : InputMethodService() {
     }
 
     private fun showAddRowFourTextsDialog() {
+        // Use a focusable PopupWindow anchored to the IME view instead of an
+        // application AlertDialog. AlertDialog can briefly appear and then lose
+        // its window token when launched from an InputMethodService.
         val input = EditText(this).apply {
             setText(userRowFourTexts().joinToString(" ") { "«$it»" })
             hint = "نمونه: «متن اول» «متن دوم»"
             minLines = 3
             maxLines = 8
             gravity = Gravity.TOP or Gravity.START
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG
         }
-        val content = LinearLayout(this).apply {
+
+        val title = TextView(this).apply {
+            text = "متن‌های پیشنهادی ردیف چهارم"
+            setTextColor(Color.rgb(16, 43, 101))
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 17f)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+        }
+        val help = TextView(this).apply {
+            text = "هر متن مستقل را داخل « » قرار دهید؛ می‌توانید چند متن وارد کنید."
+            setTextColor(Color.DKGRAY)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding(0, dp(7f), 0, dp(4f))
+        }
+        val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20f), dp(8f), dp(20f), 0)
+            setPadding(dp(12f), dp(8f), dp(12f), dp(10f))
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(12f).toFloat()
+                setStroke(dp(1f), Color.rgb(130, 155, 195))
+            }
+            addView(title, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
             addView(input, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
-            addView(TextView(this@FastKeysImeService).apply {
-                text = "هر متن مستقل را داخل « » قرار دهید؛ می‌توانید چند متن وارد کنید. متن‌های بیرون از این علامت‌ها نادیده گرفته می‌شوند."
-                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
-                setTextColor(Color.DKGRAY)
-                setPadding(0, dp(8f), 0, 0)
-            })
+            addView(help, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
         }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("متن‌های پیشنهادی ردیف چهارم")
-            .setView(content)
-            .setNegativeButton("انصراف", null)
-            .setNeutralButton("پاک‌کردن همه", null)
-            .setPositiveButton("ثبت و جایگزینی", null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                try {
-                    val raw = input.text?.toString().orEmpty()
-                    val parsed = parseUserRowFourTexts(raw)
-                    if (raw.isNotBlank() && parsed.isEmpty()) {
-                        Toast.makeText(this@FastKeysImeService, "متن‌ها را داخل علامت‌های « » قرار دهید.", Toast.LENGTH_SHORT).show()
-                    } else {
-                        saveUserRowFourTexts(parsed)
-                        dialog.dismiss()
-                    }
-                } catch (error: Exception) {
-                    Toast.makeText(this@FastKeysImeService, "ثبت متن‌ها انجام نشد؛ دوباره تلاش کنید.", Toast.LENGTH_LONG).show()
-                }
+
+        val buttons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        panel.addView(buttons, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+
+        val popup = PopupWindow(
+            panel,
+            (resources.displayMetrics.widthPixels - dp(28f)).coerceAtLeast(dp(220f)),
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            true
+        ).apply {
+            isOutsideTouchable = true
+            isFocusable = true
+            inputMethodMode = PopupWindow.INPUT_METHOD_NEEDED
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            setBackgroundDrawable(GradientDrawable().apply { setColor(Color.TRANSPARENT) })
+            elevation = dp(8f).toFloat()
+        }
+
+        fun actionButton(label: String, color: Int, action: () -> Unit) {
+            val button = Button(this).apply {
+                text = label
+                setTextColor(Color.WHITE)
+                setBackgroundColor(color)
+                setOnClickListener(action)
+                isAllCaps = false
             }
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                try {
-                    saveUserRowFourTexts(emptyList())
-                    dialog.dismiss()
-                } catch (error: Exception) {
-                    Toast.makeText(this@FastKeysImeService, "پاک‌کردن متن‌ها انجام نشد.", Toast.LENGTH_LONG).show()
-                }
+            buttons.addView(button, LinearLayout.LayoutParams(
+                0, dp(44f), 1f
+            ).apply { setMargins(dp(3f), dp(4f), dp(3f), 0) })
+        }
+
+        actionButton("انصراف", Color.GRAY) { popup.dismiss() }
+        actionButton("پاک‌کردن همه", Color.rgb(170, 65, 65)) {
+            try {
+                saveUserRowFourTexts(emptyList())
+                popup.dismiss()
+            } catch (_: Exception) {
+                Toast.makeText(this@FastKeysImeService, "پاک‌کردن متن‌ها انجام نشد.", Toast.LENGTH_LONG).show()
             }
         }
+        actionButton("ثبت", Color.rgb(35, 115, 75)) {
+            try {
+                val raw = input.text?.toString().orEmpty()
+                val parsed = parseUserRowFourTexts(raw)
+                if (raw.isNotBlank() && parsed.isEmpty()) {
+                    Toast.makeText(this@FastKeysImeService, "متن‌ها را داخل علامت‌های « » قرار دهید.", Toast.LENGTH_SHORT).show()
+                } else {
+                    saveUserRowFourTexts(parsed)
+                    popup.dismiss()
+                }
+            } catch (_: Exception) {
+                Toast.makeText(this@FastKeysImeService, "ثبت متن‌ها انجام نشد؛ دوباره تلاش کنید.", Toast.LENGTH_LONG).show()
+            }
+        }
+
         try {
-            // Attach the editor dialog to the active InputMethodService window.
-            // A dialog type alone is insufficient: Android also needs a valid IME token.
-            val imeToken = this@FastKeysImeService.window?.window?.decorView?.windowToken
-            dialog.window?.let { dialogWindow ->
-                val layoutParams = dialogWindow.attributes
-                layoutParams.type = WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG
-                layoutParams.token = imeToken
-                dialogWindow.attributes = layoutParams
+            val anchor = dynamicSuggestionRow?.getChildAt(0)
+            if (anchor != null && anchor.isAttachedToWindow) {
+                popup.showAtLocation(anchor, Gravity.CENTER, 0, 0)
+                input.requestFocus()
+                input.post { input.requestFocus(); popup.update() }
+            } else {
+                Toast.makeText(this, "صفحه‌کلید هنوز آماده نیست؛ دوباره + را بزنید.", Toast.LENGTH_SHORT).show()
             }
-            dialog.show()
-        } catch (error: Exception) {
-            Toast.makeText(this@FastKeysImeService, "پنجره افزودن متن باز نشد؛ صفحه‌کلید را دوباره باز کنید.", Toast.LENGTH_LONG).show()
+        } catch (_: Exception) {
+            popup.dismiss()
+            Toast.makeText(this, "پنجره افزودن متن باز نشد؛ دوباره تلاش کنید.", Toast.LENGTH_LONG).show()
         }
     }
 

@@ -350,3 +350,8 @@ FastKeysWork واژه‌های فارسی و انگلیسی را که کاربر
 
 
 آخرین تغییر: متن‌های ثابت سمت چپ در سه ردیف اول بازگردانده شدند؛ ترتیب قبلی حفظ شده و مخزن جداگانهٔ XML/TXT ایجاد نشده است. ردیف اول ۳ مورد، ردیف دوم ۸ مورد و ردیف سوم ۱۲ مورد دارد.
+
+اصلاح تکمیلی: ارتفاع ردیف چهارم پیشنهادها به‌صورت ثابت روی ۲۶dp تنظیم شد؛ ارتفاع سه ردیف اول همچنان قابل تنظیم است.
+
+
+Row 4 suggestions: Added app/src/main/assets/FastKeysWork_Row4_Suggestions.txt. Unique source entries are shown in row four while idle and filtered as the user types. Duplicate entries are removed, and the original first three rows remain fixed. Row 4 height remains 26dp.

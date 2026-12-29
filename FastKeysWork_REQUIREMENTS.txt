@@ -16,3 +16,9 @@ PROJECT STRUCTURE
 VALIDATION
 - Restored the three fixed rows in source code and checked the ZIP structure.
 - Android Gradle build was not run in this environment; build success is not claimed.
+
+LATEST CHANGE (2026-12-29)
+- Set the fourth suggestion row to a fixed height of 26dp. The first three rows retain their adjustable shared height.
+
+
+Row 4 suggestions: Added app/src/main/assets/FastKeysWork_Row4_Suggestions.txt. Unique source entries are shown in row four while idle and filtered as the user types. Duplicate entries are removed, and the original first three rows remain fixed. Row 4 height remains 26dp.

@@ -107,7 +107,8 @@ class FastKeysImeService : InputMethodService() {
         val updateKey = "$prefix|$insideParentheses"
         if (updateKey == lastSuggestionPrefix) return
         lastSuggestionPrefix = updateKey
-        refreshDynamicSuggestionRow(prefix)
+        // Do not rebuild row four while typing; its chips are refreshed only
+        // when the user edits the saved list or the keyboard view is created.
         val matchingItems = mutableListOf<String>()
         suggestionHighlightViews.forEach { (phrase, chip) ->
             val normalizedPhrase = phrase.lowercase()

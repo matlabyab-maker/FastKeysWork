@@ -2,11 +2,11 @@ FastKeysWork — Fixed Text Edition
 
 CURRENT FIXED-TEXT RULE
 - The original left-side fixed texts are restored directly in FastKeysImeService.kt; no separate text repository file is used.
-- ROW1 contains exactly 3 items, ROW2 contains exactly 8 items, and ROW3 contains exactly 12 items (23 visible fixed texts).
+- ROW1 contains exactly 4 items, ROW2 contains exactly 8 items, and ROW3 contains exactly 12 items (24 visible fixed texts).
 - ROW1 exact left-to-right order:
   1. پروژه این ساختار را بیار برای دانلود
   2. موارد تازه برای پیگیری در این پروژه :
-  3. مرحله یا موارد باقی مانده را بنویس ادامه این پروژه اگر ممکنه لطفاً 🦾🌹
+  3. مرحله یا موارد باقی مانده را بنویس\n  4. ادامه این پروژه اگر ممکنه لطفاً 🦾🌹
 - ROW2 and ROW3 retain their existing left-to-right order.
 - ROW3 order: پروژه، تذکر :، [قطعی]، پیشنهاد، تغییر، حذفش کن، افزایش بده، کاهش بده، یک، آیا، بساز، «»، ().
 - ROW4 remains empty; dynamic suggestion repositories are not bundled.
@@ -59,3 +59,24 @@ COMPLETED
 - Changed the default visibility of the Arabic diacritics key and Redo key to hidden (false). They remain available through the existing settings toggles.
 REMAINING / NOT VERIFIED
 - Android Gradle build and on-device verification are still required.
+
+
+LATEST UPDATE — 2026-12-30 (v5)
+COMPLETED
+- Added two independent fixed-symbol keys, 🔵 and 🟨, to the main symbol strip.
+- Their exact placement is immediately after the ")" key and before the "[" key, preserving the requested order: ) 🔵 🟨 [.
+- Existing saved symbol layouts are normalized so the two new keys appear in the requested position instead of being stranded at the end.
+REMAINING / NOT VERIFIED
+- Android Gradle build and on-device verification remain pending.
+
+
+LATEST UPDATE — 2026-12-30 (v6)
+COMPLETED
+- Split the formerly combined third ROW1 phrase into two independent suggestion keys.
+- ROW1 now has four items in left-to-right order:
+  1. پروژه این ساختار را بیار برای دانلود
+  2. موارد تازه برای پیگیری در این پروژه :
+  3. مرحله یا موارد باقی مانده را بنویس
+  4. ادامه این پروژه اگر ممکنه لطفاً 🦾🌹
+REMAINING / NOT VERIFIED
+- Android Gradle build and on-device verification remain pending.

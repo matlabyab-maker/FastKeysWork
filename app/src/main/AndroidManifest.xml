@@ -15,7 +15,7 @@
         <activity
             android:name=".RowFourTextsActivity"
             android:exported="false"
-            android:theme="@android:style/Theme.Material.Light.Dialog.NoActionBar"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
             android:windowSoftInputMode="stateAlwaysVisible|adjustResize"
             android:configChanges="keyboardHidden|orientation|screenSize" />
         <service

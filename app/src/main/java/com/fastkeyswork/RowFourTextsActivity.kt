@@ -6,11 +6,13 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.text.InputType
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 
@@ -20,24 +22,34 @@ class RowFourTextsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Use a normal, full-screen Activity rather than a floating Dialog.
+        // Dialog windows can remain above the IME and intercept touches intended
+        // for the editor, making its EditText appear unresponsive on some devices.
         window.setSoftInputMode(
             WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or
                 WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         )
-        window.setBackgroundDrawableResource(android.R.color.transparent)
-        window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        window.attributes = window.attributes.apply { dimAmount = 0.22f }
+        window.setBackgroundDrawableResource(android.R.color.white)
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
 
-        val root = LinearLayout(this).apply {
+        val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setBackgroundColor(Color.rgb(248, 250, 255))
+            isFocusable = true
+            isFocusableInTouchMode = true
+        }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(12))
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(Color.rgb(248, 250, 255))
                 cornerRadius = dp(12).toFloat()
                 setStroke(dp(1), Color.rgb(125, 150, 190))
             }
         }
-        root.addView(TextView(this).apply {
+        card.addView(TextView(this).apply {
             text = "مدیریت متن‌های ردیف چهارم"
             setTextColor(Color.rgb(16, 43, 101))
             textSize = 18f
@@ -45,12 +57,13 @@ class RowFourTextsActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(0, dp(3), 0, dp(7))
         })
-        root.addView(TextView(this).apply {
+        card.addView(TextView(this).apply {
             text = "هر متن را با یکی از دو جفت جداکننده وارد کنید:\nبگذار متن دیدن    یا    << متن >>"
             setTextColor(Color.DKGRAY)
             textSize = 13f
             setPadding(0, 0, 0, dp(7))
         })
+
         editor = EditText(this).apply {
             setText(readTexts().joinToString("\n") { "بگذار $it دیدن" })
             hint = "بگذار متن اول دیدن\n<< متن دوم >>"
@@ -59,17 +72,21 @@ class RowFourTextsActivity : Activity() {
             gravity = Gravity.TOP or Gravity.START
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-            textDirection = android.view.View.TEXT_DIRECTION_FIRST_STRONG
+            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+            isFocusable = true
+            isFocusableInTouchMode = true
+            isClickable = true
+            isLongClickable = true
             setPadding(dp(10), dp(9), dp(10), dp(9))
             setTextColor(Color.rgb(25, 35, 55))
             setBackground(android.graphics.drawable.GradientDrawable().apply {
                 setColor(Color.WHITE)
                 cornerRadius = dp(6).toFloat()
-                setStroke(dp(1), Color.rgb(185, 195, 210))
+                setStroke(dp(1), Color.rgb(105, 135, 185))
             })
         }
-        root.addView(editor, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(150)
+        card.addView(editor, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(160)
         ))
 
         val buttons = LinearLayout(this).apply {
@@ -109,23 +126,32 @@ class RowFourTextsActivity : Activity() {
                 finish()
             }
         }
-        root.addView(buttons)
-        setContentView(root)
+        card.addView(buttons)
+        page.addView(card, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
 
-        // Keep the editor panel compact at the top; the IME can resize the
-        // available area instead of being covered by a full-screen window.
-        window.setGravity(Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        // ScrollView lets the form remain usable on short screens while the
+        // system resizes the Activity above the visible keyboard.
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            addView(page, ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        setContentView(scroll)
         window.setLayout(
-            (resources.displayMetrics.widthPixels - dp(20)).coerceAtLeast(dp(260)),
-            ViewGroup.LayoutParams.WRAP_CONTENT
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
         )
 
         editor.requestFocus()
-        editor.postDelayed({
+        editor.post {
             editor.requestFocus()
             (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
                 .showSoftInput(editor, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
-        }, 180)
+        }
     }
 
     private fun readTexts(): List<String> = try {

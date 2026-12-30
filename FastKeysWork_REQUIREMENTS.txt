@@ -2,7 +2,7 @@ FastKeysWork — Fixed Text Edition
 
 CURRENT FIXED-TEXT RULE
 - The original left-side fixed texts are restored directly in FastKeysImeService.kt; no separate text repository file is used.
-- ROW1 contains exactly 4 items, ROW2 contains exactly 8 items, and ROW3 contains exactly 12 items (24 visible fixed texts).
+- ROW1 contains exactly 4 items, ROW2 contains exactly 8 items, and ROW3 contains exactly 12 items (25 visible fixed texts).
 - ROW1 exact left-to-right order:
   1. پروژه این ساختار را بیار برای دانلود
   2. موارد تازه برای پیگیری در این پروژه :

@@ -1014,8 +1014,12 @@ class FastKeysImeService : InputMethodService() {
         )
 
         options.forEach { (preferenceKey, title) ->
+            // Redo and Arabic diacritics are hidden on a fresh install.
+            // Keep the menu's first-render state identical to the actual keyboard state.
+            val defaultVisible = preferenceKey != "showToolRedo" &&
+                preferenceKey != "showToolArabic"
             val item = TextView(this).apply {
-                val visible = prefs().getBoolean(preferenceKey, true)
+                val visible = prefs().getBoolean(preferenceKey, defaultVisible)
                 text = (if (visible) "✓  " else "○  ") + title
                 gravity = Gravity.CENTER_VERTICAL
                 setTextColor(navy)
@@ -1028,7 +1032,7 @@ class FastKeysImeService : InputMethodService() {
                 }
                 setOnClickListener {
                     prefs().edit()
-                        .putBoolean(preferenceKey, !prefs().getBoolean(preferenceKey, true))
+                        .putBoolean(preferenceKey, !prefs().getBoolean(preferenceKey, defaultVisible))
                         .apply()
                     hideMenuPopup?.dismiss()
                     hideMenuPopup = null

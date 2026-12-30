@@ -58,15 +58,15 @@ class RowFourTextsActivity : Activity() {
             setPadding(0, dp(3), 0, dp(7))
         })
         card.addView(TextView(this).apply {
-            text = "هر متن را با یکی از دو جفت جداکننده وارد کنید:\nبگذار متن دیدن    یا    << متن >>"
+            text = "هر متن مستقل را بین دو علامت « » قرار دهید.\nبرای چند متن، هرکدام را جداگانه بنویسید؛ مانند: «متن اول» «متن دوم»"
             setTextColor(Color.DKGRAY)
             textSize = 13f
             setPadding(0, 0, 0, dp(7))
         })
 
         editor = EditText(this).apply {
-            setText(readTexts().joinToString("\n") { "بگذار $it دیدن" })
-            hint = "بگذار متن اول دیدن\n<< متن دوم >>"
+            setText(readTexts().joinToString("\n") { "«$it»" })
+            hint = "«متن اول»\n«متن دوم»"
             minLines = 4
             maxLines = 10
             gravity = Gravity.TOP or Gravity.START
@@ -115,7 +115,7 @@ class RowFourTextsActivity : Activity() {
             if (editor.text.isNotBlank() && parsed.isEmpty()) {
                 Toast.makeText(
                     this,
-                    "متن‌ها را با «بگذار ... دیدن» یا «<< ... >>» مشخص کنید.",
+                    "هر متن را بین دو علامت « » قرار دهید؛ مانند «متن نمونه».",
                     Toast.LENGTH_LONG
                 ).show()
             } else {
@@ -159,16 +159,19 @@ class RowFourTextsActivity : Activity() {
         (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf(String::isNotEmpty) }
     } catch (_: Exception) { emptyList() }
 
-    // Two supported delimiter pairs: «بگذار ... دیدن» and «<< ... >>».
-    // Results from both formats are collected in the order they appear.
+    // Each phrase enclosed in Persian guillemets «...» becomes one
+    // independent suggestion chip in row four. Legacy delimiters remain
+    // supported so previously entered data is not lost.
     private fun parseTexts(raw: String): List<String> {
         val pattern = Regex(
-            "بگذار\\s*(.*?)\\s*دیدن|<<\\s*(.*?)\\s*>>",
+            "«\\s*(.*?)\\s*»|بگذار\\s*(.*?)\\s*دیدن|<<\\s*(.*?)\\s*>>",
             setOf(RegexOption.DOT_MATCHES_ALL)
         )
         return pattern.findAll(raw)
             .mapNotNull { match ->
-                (match.groups[1]?.value ?: match.groups[2]?.value)
+                (match.groups[1]?.value
+                    ?: match.groups[2]?.value
+                    ?: match.groups[3]?.value)
                     ?.trim()?.takeIf { it.isNotEmpty() }
             }
             .distinctBy {

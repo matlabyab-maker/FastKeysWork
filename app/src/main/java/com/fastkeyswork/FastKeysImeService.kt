@@ -695,7 +695,7 @@ class FastKeysImeService : InputMethodService() {
             isFillViewport = false
             addView(symbolStripRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
-        val defaultSymbolOrder = listOf("«", "»", ",", "×", "÷", "-", "_", "=", "ً", "(", ")", "🔵", "🟨", "[", "]", "{", "}", "<", ">", "|", "✓", "!", "+", "°", "~", "/", "&", "؛", "٪", "•", "∆")
+        val defaultSymbolOrder = listOf("«", "»", ",", "×", "÷", "-", "_", "=", "ً", "(", ")", "[", "]", "{", "}", "<", ">", "|", "✓", "!", "+", "°", "~", "/", "&", "؛", "٪", "•", "∆")
         val savedOrder = try {
             val raw = prefs().getString("mainSymbolOrder", null)
             if (raw.isNullOrBlank()) emptyList() else {
@@ -707,9 +707,8 @@ class FastKeysImeService : InputMethodService() {
         val symbolOrder = (if (symbolLayoutV2) (savedOrder + defaultSymbolOrder).distinct().filter { it in defaultSymbolOrder }
             else defaultSymbolOrder.also { prefs().edit().putBoolean("symbolLayoutV2", true).apply() })
             .let { order ->
-                order.filterNot { it == "," || it == "🔵" || it == "🟨" }.toMutableList().apply {
-                    add((indexOf(")") + 1).coerceAtLeast(0), "🔵")
-                    add((indexOf("🔵") + 1).coerceAtLeast(0), "🟨")
+                order.filterNot { it == "🔵" || it == "🟨" }.toMutableList().apply {
+                    if ("," in this) remove(",")
                     add((indexOf("»") + 1).coerceAtLeast(0), ",")
                 }
             }
@@ -1465,7 +1464,7 @@ class FastKeysImeService : InputMethodService() {
             "پروژه این ساختار را بیار برای دانلود",
             "موارد تازه برای پیگیری در این پروژه :",
             "مرحله یا موارد باقی مانده را بنویس",
-            "ادامه این پروژه اگر ممکنه لطفاً 🦾🌹"
+            "ادامه این پروژه اگر ممکنه لطفاً"
         )
         "ROW2" -> listOf(
             "پاسخ Cloudflare :",

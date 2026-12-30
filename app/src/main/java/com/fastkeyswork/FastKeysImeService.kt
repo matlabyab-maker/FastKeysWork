@@ -56,6 +56,8 @@ class FastKeysImeService : InputMethodService() {
     private val suggestionChipLocations = mutableMapOf<String, Pair<HorizontalScrollView, TextView>>()
     private var lastSuggestionPrefix = ""
     private val suggestionMatchStates = mutableMapOf<String, Boolean>()
+    // Pre-normalized once when chips are built; avoids regex/string work on every keystroke.
+    private val suggestionMatchText = mutableMapOf<String, Pair<String, String>>()
     private var dynamicSuggestionRow: LinearLayout? = null
     private var dynamicSuggestionScroll: HorizontalScrollView? = null
     private var suggestionScrollViews: List<HorizontalScrollView> = emptyList()
@@ -110,11 +112,10 @@ class FastKeysImeService : InputMethodService() {
         // Do not rebuild row four while typing; its chips are refreshed only
         // when the user edits the saved list or the keyboard view is created.
         val matchingItems = mutableListOf<String>()
+        val normalFill = prefs().getInt("appearance_suggestions_bg", Color.WHITE)
         suggestionHighlightViews.forEach { (phrase, chip) ->
-            val normalizedPhrase = phrase.lowercase()
-            val plainPhrase = normalizedPhrase
-                .replace(Regex("[\\[\\]«»()]"), "")
-                .trim()
+            val (normalizedPhrase, plainPhrase) = suggestionMatchText[phrase]
+                ?: (phrase.lowercase() to phrase.lowercase().filterNot { it in "[]«»()" }.trim())
             val ordinaryMatch = prefix.isNotEmpty() &&
                 (normalizedPhrase.startsWith(prefix) || prefix.startsWith(normalizedPhrase) ||
                     (plainPhrase.isNotEmpty() &&
@@ -130,7 +131,7 @@ class FastKeysImeService : InputMethodService() {
             // every input update. Only repaint chips whose match state changed.
             if (suggestionMatchStates[phrase] != match) {
                 suggestionMatchStates[phrase] = match
-                val fill = if (match) Color.argb(95, 70, 160, 255) else prefs().getInt("appearance_suggestions_bg", Color.WHITE)
+                val fill = if (match) Color.argb(95, 70, 160, 255) else normalFill
                 val stroke = if (match) Color.rgb(75, 155, 245) else Color.rgb(205, 211, 222)
                 chip.background = GradientDrawable().apply {
                     setColor(fill)
@@ -271,6 +272,7 @@ class FastKeysImeService : InputMethodService() {
         // Compact suggestion area: three original fixed-text rows plus the user-managed fourth row.
         suggestionHighlightViews.clear()
         suggestionMatchStates.clear()
+        suggestionMatchText.clear()
         lastSuggestionPrefix = ""
         suggestionChipLocations.clear()
         suggestionChipBaseTextSizes.clear()
@@ -512,6 +514,8 @@ class FastKeysImeService : InputMethodService() {
                 }
                 minWidth = kotlin.math.ceil(historyWidthPaint.measureText("تاریخچه") + dp(10f)).toInt()
                 suggestionHighlightViews[item] = this
+                val normalizedItem = item.lowercase()
+                suggestionMatchText[item] = normalizedItem to normalizedItem.filterNot { it in "[]«»()" }.trim()
                 suggestionChipLocations[item] = suggestionScrolls[rowIndex] to this
                 setOnClickListener {
                     // Reset before and after insertion. The delayed passes handle
@@ -1390,6 +1394,7 @@ class FastKeysImeService : InputMethodService() {
             suggestionHighlightViews.remove(key)
             suggestionChipLocations.remove(key)
             suggestionMatchStates.remove(key)
+            suggestionMatchText.remove(key)
         }
         val bg = prefs().getInt("appearance_suggestions_bg", Color.WHITE)
         val addChip = TextView(this).apply {

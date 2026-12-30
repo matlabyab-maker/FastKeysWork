@@ -3,15 +3,21 @@ FastKeysWork — Fixed Text Edition
 CURRENT FIXED-TEXT RULE
 - The original left-side fixed texts are restored directly in FastKeysImeService.kt; no separate text repository file is used.
 - ROW1 contains exactly 3 items, ROW2 contains exactly 8 items, and ROW3 contains exactly 12 items (23 visible fixed texts).
-- Items retain their original left-to-right order within each row.
-- ROW3 order: پروژه، تذکر :، [قطعی]، پیشنهاد، تغییر، حذفش کن، آیا، کدخواهی، افزایش بده، کاهش بده، «»، ().
+- ROW1 exact left-to-right order:
+  1. پروژه این ساختار را بیار برای دانلود
+  2. موارد تازه برای پیگیری در این پروژه :
+  3. مرحله یا موارد باقی مانده را بنویس ادامه این پروژه اگر ممکنه لطفاً 🦾🌹
+- ROW2 and ROW3 retain their existing left-to-right order.
+- ROW3 order: پروژه، تذکر :، [قطعی]، پیشنهاد، تغییر، حذفش کن، افزایش بده، کاهش بده، یک، آیا، بساز، «»، ().
 - ROW4 remains empty; dynamic suggestion repositories are not bundled.
 - The dedicated XML/TXT suggestion repository remains deleted.
 
 PROJECT STRUCTURE
 - Android application; Kotlin and Java targets are 17.
 - The project ZIP root is the repository root; no wrapper folder is added.
-- Launcher icon and GitHub Actions workflow are retained.
+- Launcher icon: custom navy/cyan fast-keyboard and lightning symbol.
+- GitHub Actions push trigger uses branches: ["**"] and workflow_dispatch.
+- app/build.gradle.kts sets Java source/target compatibility 17 and Kotlin jvmTarget 17.
 
 VALIDATION
 - Restored the three fixed rows in source code and checked the ZIP structure.
@@ -19,3 +25,37 @@ VALIDATION
 
 
 قابلیت پیگیری/پیاده‌سازی‌شده در این نسخه: ردیف چهارم مدیریت‌شده توسط کاربر؛ دکمهٔ + پنجرهٔ ورود متن را باز می‌کند؛ هر متن داخل « » به‌صورت یک گزینهٔ مستقل استخراج می‌شود؛ چند متن با چند جفت علامت قابل ورود است؛ متن‌های خارج از علامت‌ها نادیده گرفته می‌شوند؛ ثبت، متن‌های قبلی ردیف چهارم را جایگزین می‌کند؛ فهرست در SharedPreferences ذخیره می‌شود تا زمان تغییر بعدی باقی بماند؛ گزینهٔ پاک‌کردن همه نیز وجود دارد. سه ردیف ثابت اصلی بدون تغییر باقی می‌مانند.
+
+
+LATEST UPDATE — 2026-12-30
+- Restored the original fixed left-side row counts to ROW1=3, ROW2=8, ROW3=12, preserving their order.
+- Set the independently managed fourth row height to 26dp.
+- The + button opens the dedicated RowFourTextsActivity editor.
+- Row-four text entry supports two delimiter pairs: «بگذار متن دیدن» and «<< متن >>».
+- Multiple entries are extracted in appearance order; duplicate entries are removed; text outside delimiters is ignored.
+- Existing row-four entries are preloaded into the editor. Register replaces the saved row-four list; Clear All empties it.
+- The editor is a compact top-positioned activity window using adjustResize; outside touches do not dismiss it.
+- Android build and on-device keyboard interaction have not been verified in this environment.
+
+
+LATEST UPDATE — 2026-12-30 (v3)
+COMPLETED
+- Reordered ROW1 to the exact three requested phrases, left-to-right.
+- Selected and installed a custom FastKeysWork launcher icon (navy/cyan keyboard with lightning and F symbol).
+- Changed the GitHub Actions branch filter to the exact inline form branches: ["**"].
+- Confirmed app/build.gradle.kts already configures Java sourceCompatibility/targetCompatibility 17 and Kotlin jvmTarget 17; retained these settings.
+- Preserved the ROW2/ROW3 contents, fourth-row management, 26dp fourth-row height, and delimiter-based entry.
+REMAINING / NOT VERIFIED
+- Run a real Android Gradle build and confirm the GitHub Actions run succeeds.
+- Install on a device and verify the launcher icon and keyboard behavior, especially typing into the fourth-row text editor.
+- No build-success claim is made in this archive because a Gradle build was not run here.
+
+
+LATEST UPDATE — 2026-12-30 (v4)
+COMPLETED
+- Removed «کدخواهی» from ROW3 and replaced it with «یک».
+- Added «بساز» immediately after «آیا».
+- Positioned «آیا» on the left side of the «» / () symbol keys.
+- Changed the default visibility of the Arabic diacritics key and Redo key to hidden (false). They remain available through the existing settings toggles.
+REMAINING / NOT VERIFIED
+- Android Gradle build and on-device verification are still required.

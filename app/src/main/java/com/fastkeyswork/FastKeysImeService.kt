@@ -427,7 +427,7 @@ class FastKeysImeService : InputMethodService() {
                 addView(contentRow, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
             }
             suggestionScrolls.add(scroll)
-            val rowHeightDp = if (index == 3) 28 else initialSuggestionRowHeight
+            val rowHeightDp = if (index == 3) 26 else initialSuggestionRowHeight
             val rowParams = LinearLayout.LayoutParams(
                 if (index == 0) 0 else ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(rowHeightDp.toFloat())
@@ -568,7 +568,7 @@ class FastKeysImeService : InputMethodService() {
             sendShortcut(android.view.KeyEvent.KEYCODE_Z)
         }
         // These four controls are placed side by side in one horizontal row.
-        if (prefs().getBoolean("showToolRedo", true))
+        if (prefs().getBoolean("showToolRedo", false))
             key(tools, "Redo", .55f, size = 9f) { sendShortcut(android.view.KeyEvent.KEYCODE_Y) }
         if (prefs().getBoolean("showToolEmoji", true))
             key(tools, "😀", .55f, size = 12f) {
@@ -580,7 +580,7 @@ class FastKeysImeService : InputMethodService() {
                 page = if (page == PAGE_SYMBOLS) PAGE_LETTERS else PAGE_SYMBOLS
                 refreshKeyboard()
             }
-        if (prefs().getBoolean("showToolArabic", true))
+        if (prefs().getBoolean("showToolArabic", false))
             key(tools, "اعراب", .55f, size = 8f) {
                 page = if (page == PAGE_ARABIC) PAGE_LETTERS else PAGE_ARABIC
                 refreshKeyboard()
@@ -1456,13 +1456,8 @@ class FastKeysImeService : InputMethodService() {
     private fun readSuggestionSection(section: String): List<String> = when (section) {
         "ROW1" -> listOf(
             "پروژه این ساختار را بیار برای دانلود",
-            "ادامه این پروژه اگر ممکنه لطفاً 🦾🌹",
             "موارد تازه برای پیگیری در این پروژه :",
-            "یک آیکون برای برنامه انتخاب کن",
-            "موارد انجام شده را جدا بنویس",
-            "مرحله یا موارد باقی مانده را بنویس",
-            "در فایل app/build.gradle باید تنظیمات Java و Kotlin هر دو روی نسخه 17 قرار بگیرند:",
-            "در فایل بیلد پروژه (yml) از این روش استفاده شود ، workflow branches [ \"**\" ]"
+            "مرحله یا موارد باقی مانده را بنویس ادامه این پروژه اگر ممکنه لطفاً 🦾🌹"
         )
         "ROW2" -> listOf(
             "پاسخ Cloudflare :",
@@ -1481,10 +1476,11 @@ class FastKeysImeService : InputMethodService() {
             "پیشنهاد",
             "تغییر",
             "حذفش کن",
-            "آیا",
-            "کدخواهی",
             "افزایش بده",
             "کاهش بده",
+            "یک",
+            "آیا",
+            "بساز",
             "«»",
             "()"
         )
